@@ -1,0 +1,13 @@
+package com.skywallet;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class SkyWalletApplication {
+
+	public static void main(String[] args) {
+		SpringApplication.run(SkyWalletApplication.class, args);
+	}
+
+}
