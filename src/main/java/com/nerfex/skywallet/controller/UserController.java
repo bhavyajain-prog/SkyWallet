@@ -3,53 +3,51 @@ package com.nerfex.skywallet.controller;
 import com.nerfex.skywallet.dto.UserRegistrationDTO;
 import com.nerfex.skywallet.model.User;
 import com.nerfex.skywallet.service.UserService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.UUID;
+
 @RestController
-@RequestMapping("/api/users")
+@RequestMapping("/api/v1/users")
+@RequiredArgsConstructor
 public class UserController {
 
     private final UserService userService;
 
-    public UserController(UserService userService) {
-        this.userService = userService;
-    }
-
     @GetMapping("/{id}")
-    public ResponseEntity<User> findById(@PathVariable Long id) {
+    public ResponseEntity<Map<String, Object>> findById(@PathVariable UUID id) {
         User user = userService.findById(id);
-        return ResponseEntity.ok(user);
+        return ResponseEntity.ok(wrapSuccess(user, "User retrieved successfully"));
     }
-
-//    @GetMapping("/{username}")
-//    public ResponseEntity<User> findByUsername(@PathVariable String username) {
-//        User user = userService.findByUsername(username);
-//        return ResponseEntity.ok(user);
-//    }
-//
-//    @GetMapping("/{email}")
-//    public ResponseEntity<User> findByEmail(@PathVariable String email) {
-//        User user = userService.findByEmail(email);
-//        return ResponseEntity.ok(user);
-//    }
 
     @GetMapping("/search")
-    public ResponseEntity<User> searchUser(@RequestParam(required = false) String username, @RequestParam(required = false) String email) {
-        if (username!=null) {
-            return ResponseEntity.ok(userService.findByUsername(username));
-        } else if (email!=null) {
-            return ResponseEntity.ok(userService.findByEmail(email));
-        } else {
-            throw new IllegalArgumentException("Username or Email required");
-        }
+    public ResponseEntity<Map<String, Object>> searchUser(@RequestParam String email) {
+        User user = userService.findByEmail(email);
+        return ResponseEntity.ok(wrapSuccess(user, "User found"));
     }
 
     @PostMapping("/register")
-    public ResponseEntity<User> register(@RequestBody UserRegistrationDTO userDTO) {
-        User registeredUser = userService.registerUser(userDTO);
-        return new ResponseEntity<>(registeredUser, HttpStatus.CREATED);
+    public ResponseEntity<Map<String, Object>> register(@Valid @RequestBody UserRegistrationDTO dto) {
+        User registeredUser = userService.registerUser(dto);
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(wrapSuccess(registeredUser, "User registered successfully"));
     }
 
+    // ── Helper ──
+
+    private Map<String, Object> wrapSuccess(Object data, String message) {
+        return Map.of(
+                "success", true,
+                "message", message,
+                "data", data,
+                "timestamp", LocalDateTime.now()
+        );
+    }
 }
