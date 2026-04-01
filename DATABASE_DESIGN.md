@@ -1,368 +1,348 @@
-# Database Design Documentation
+# SkyWallet - Simplified Database Design
 
 ## 📊 Overview
 
-SkyWallet uses **PostgreSQL** as its primary database, chosen for its robustness, ACID compliance, and excellent support for financial data. This document details the complete database schema, entity relationships, and implementation strategy.
+This is a **practice-focused, simplified database design** for SkyWallet that maintains flexibility while removing production complexity. Perfect for learning and iterative development.
 
-## 🗄️ Database Technology Stack
+**Philosophy:** Start simple, add complexity only when needed.
 
-- **PostgreSQL 14+** - Primary relational database
-- **Spring Data JPA** - ORM and data access
+## 🗄️ Technology Stack
+
+- **PostgreSQL** - Primary database
+- **Spring Data JPA** - ORM
 - **Hibernate** - JPA implementation
-- **Flyway** - Database migration management
-- **HikariCP** - Connection pooling
+- **H2** - In-memory database for testing
 
-## 📐 Entity Relationship Diagram
+## 📐 Core Entities (Simplified)
 
-### Core Domain Model (Textual ERD)
+We'll focus on **5 core tables** to start:
+
+1. **users** - User accounts
+2. **wallets** - Financial accounts
+3. **categories** - Transaction categories
+4. **transactions** - Financial transactions
+5. **budgets** - Budget tracking
+
+### Visual Schema
 
 ```
-┌──────────────────────────────────────────────────────────────────────────────┐
-│                         USER MANAGEMENT                                      │
-├──────────────────────────────────────────────────────────────────────────────┤
-│                                                                              │
-│   ┌─────────────┐                    ┌──────────────────┐                    │
-│   │    USER     │ 1                  │  USER_SESSION    │                    │
-│   ├─────────────┤───────────────────*├──────────────────┤                    │
-│   │ id (PK)     │                    │ id (PK)          │                    │
-│   │ email (UQ)  │                    │ user_id (FK)     │                    │
-│   │ password    │                    │ refresh_token    │                    │
-│   │ first_name  │                    │ device_info      │                    │
-│   │ last_name   │                    │ expires_at       │                    │
-│   │ role        │                    │ created_at       │                    │
-│   │ status      │                    └──────────────────┘                    │
-│   │ timezone    │                                                            │
-│   │ currency    │         ┌────────────────────────────┐                     │
-│   │ created_at  │ 1       │ NOTIFICATION_PREFERENCE    │                     │
-│   │ updated_at  │─────────├────────────────────────────┤                     │
-│   │ deleted_at  │         │ id (PK)                    │                     │
-│   └──────┬──────┘         │ user_id (FK, UQ)           │                     │
-│          │                │ email_enabled              │                     │
-│          │                │ push_enabled               │                     │
-│          │                │ budget_alerts              │                     │
-│          │                │ bill_reminders             │                     │
-│          │                └────────────────────────────┘                     │
-│          │                                                                   │
-└──────────┼───────────────────────────────────────────────────────────────────┘
-           │
-           │
-┌──────────┼──────────────────────────────────────────────────────────────────┐
-│          │                WALLET & TRANSACTION DOMAIN                       │
-├──────────┼──────────────────────────────────────────────────────────────────┤
-│          │                                                                  │
-│          │  ┌──────────────┐                  ┌───────────────────┐         │
-│          └─*│   WALLET     │ 1                │  WALLET_MEMBER    │         │
-│             ├──────────────┤─────────────────*├───────────────────┤         │
-│             │ id (PK)      │                  │ id (PK)           │         │
-│             │ user_id (FK) │                  │ wallet_id (FK)    │         │
-│             │ name         │                  │ user_id (FK)      │         │
-│             │ type         │                  │ role              │         │
-│             │ currency     │                  │ permissions       │         │
-│             │ balance      │                  │ invited_at        │         │
-│             │ is_default   │                  │ accepted_at       │         │
-│             │ is_archived  │                  └───────────────────┘         │
-│             │ created_at   │                                                │
-│             │ updated_at   │                                                │
-│             └──────┬───────┘                                                │
-│                    │                                                        │
-│                    │                                                        │
-│                    ├─────────*│  TRANSACTION    │                          │
-│                    │          ├─────────────────┤                          │
-│                    │          │ id (PK)         │                          │
-│                    │          │ user_id (FK)    │───┐                      │
-│                    │          │ wallet_id (FK)  │   │                      │
-│                    │          │ category_id (FK)│   │                      │
-│                    │          │ type            │   │                      │
-│                    │ 1        ┌─────────────────┐                          │
-│                    │          │ status          │   │                      │
-│                    │          │ amount          │   │                      │
-│                    │          │ currency        │   │                      │
-│                    │          │ description     │   │                      │
-│                    │          │ transaction_date│   │                      │
-│                    │          │ is_recurring    │   │                      │
-│                    │          │ location        │   │                      │
-│                    │          │ created_at      │   │                      │
-│                    │          │ updated_at      │   │                      │
-│                    │          │ deleted_at      │   │                      │
-│                    │          └────────┬────────┘   │                      │
-│                    │                   │            │                      │
-│                    │                   │ *          │ *                    │
-│                    │                   │            │                      │
-│                    │          ┌────────┴────────┐   │   ┌────────────┐    │
-│                    │          │ TRANSACTION_TAG │   │   │    TAG     │    │
-│                    │          ├─────────────────┤   └──*├────────────┤    │
-│                    │          │ transaction_id  │       │ id (PK)    │    │
-│                    │          │ tag_id (FK)     │───────│ user_id(FK)│    │
-│                    │          │ created_at      │       │ name       │    │
-│                    │          └─────────────────┘       │ color      │    │
-│                    │                                    │ created_at │    │
-│                    │                                    └────────────┘    │
-│                    │ 1                                                    │
-│                    ├─────────*┌──────────────────────┐                    │
-│                    │          │ RECURRING_TRANSACTION│                    │
-│                    │          ├──────────────────────┤                    │
-│                    │          │ id (PK)              │                    │
-│                    │          │ user_id (FK)         │                    │
-│                    │          │ wallet_id (FK)       │                    │
-│                    │          │ category_id (FK)     │                    │
-│                    │          │ type                 │                    │
-│                    │          │ amount               │                    │
-│                    │          │ frequency            │                    │
-│                    │          │ start_date           │                    │
-│                    │          │ end_date             │                    │
-│                    │          │ next_occurrence_date │                    │
-│                    │          │ is_active            │                    │
-│                    │          └──────────────────────┘                    │
-│                    │                                                      │
-└────────────────────┼──────────────────────────────────────────────────────┘
-                     │
-                     │
-┌────────────────────┼──────────────────────────────────────────────────────┐
-│                    │         CATEGORIZATION & BUDGETS                      │
-├────────────────────┼──────────────────────────────────────────────────────┤
-│                    │                                                       │
-│                    │  ┌──────────────┐                                    │
-│                    └─*│  CATEGORY    │                                    │
-│                       ├──────────────┤                                    │
-│                       │ id (PK)      │                                    │
-│                       │ user_id (FK) │ (nullable for system categories)  │
-│                       │ name         │                                    │
-│                       │ icon         │                                    │
-│                       │ color        │                                    │
-│                       │ parent_id(FK)│───┐ (self-referencing)            │
-│                       │ is_system    │   │                                │
-│                       │ trans_type   │   │                                │
-│                       │ sort_order   │   │                                │
-│                       │ created_at   │   │                                │
-│                       │ updated_at   │   │                                │
-│                       └──────┬───────┘   │                                │
-│                              │           │                                │
-│                              └───────────┘                                │
-│                              │                                            │
-│                              │ 1                                          │
-│                              │                                            │
-│                       ┌──────┴───────┐                                    │
-│                       │   BUDGET     │                                    │
-│                       ├──────────────┤                                    │
-│                       │ id (PK)      │                                    │
-│                       │ user_id (FK) │                                    │
-│                       │ category_id  │ (FK, optional)                    │
-│                       │ wallet_id(FK)│ (optional)                        │
-│                       │ name         │                                    │
-│                       │ amount       │                                    │
-│                       │ spent_amount │                                    │
-│                       │ period       │ (DAILY, WEEKLY, MONTHLY...)       │
-│                       │ start_date   │                                    │
-│                       │ end_date     │                                    │
-│                       │ alert_thresh │                                    │
-│                       │ is_active    │                                    │
-│                       │ created_at   │                                    │
-│                       │ updated_at   │                                    │
-│                       └──────────────┘                                    │
-│                                                                           │
-└───────────────────────────────────────────────────────────────────────────┘
-
-
-┌───────────────────────────────────────────────────────────────────────────┐
-│                    RECEIPTS & NOTIFICATIONS                                │
-├───────────────────────────────────────────────────────────────────────────┤
-│                                                                            │
-│   ┌─────────────────┐  1          1 ┌─────────────────┐                 │
-│   │  TRANSACTION    │───────────────│    RECEIPT      │                 │
-│   └─────────────────┘               ├─────────────────┤                 │
-│                                     │ id (PK)         │                 │
-│                                     │ transaction_id  │ (FK, optional)  │
-│                                     │ user_id (FK)    │                 │
-│                                     │ file_name       │                 │
-│                                     │ file_path       │                 │
-│                                     │ file_size       │                 │
-│                                     │ mime_type       │                 │
-│                                     │ ocr_text        │                 │
-│                                     │ ocr_data        │ (JSONB)         │
-│                                     │ ocr_processed   │                 │
-│                                     │ merchant_name   │                 │
-│                                     │ receipt_date    │                 │
-│                                     │ total_amount    │                 │
-│                                     │ created_at      │                 │
-│                                     └─────────────────┘                 │
-│                                                                          │
-│                                                                          │
-│   ┌──────────────┐                  ┌─────────────────┐                │
-│   │    USER      │ 1                │  NOTIFICATION   │                │
-│   └──────────────┘─────────────────*├─────────────────┤                │
-│                                     │ id (PK)         │                │
-│                                     │ user_id (FK)    │                │
-│                                     │ type            │ (ALERT, INFO..) │
-│                                     │ status          │ (READ, UNREAD)  │
-│                                     │ title           │                │
-│                                     │ message         │                │
-│                                     │ data            │ (JSONB)         │
-│                                     │ action_url      │                │
-│                                     │ read_at         │                │
-│                                     │ expires_at      │                │
-│                                     │ created_at      │                │
-│                                     └─────────────────┘                │
-│                                                                          │
-└──────────────────────────────────────────────────────────────────────────┘
+┌─────────────┐
+│    users    │──────┐
+└─────────────┘      │
+       │             │
+       │ 1           │ 1
+       │             │
+       │ *           │ *
+┌─────────────┐   ┌──────────────┐
+│   wallets   │   │  categories  │
+└─────────────┘   └──────────────┘
+       │                  │
+       │ 1                │ 1
+       │                  │
+       │ *                │ *
+       └───┐         ┌────┘
+           │         │
+      ┌────▼─────────▼────┐
+      │   transactions    │
+      └───────────────────┘
+                │
+                │ *
+                │
+                │ 1
+         ┌──────▼──────┐
+         │   budgets   │
+         └─────────────┘
 ```
 
-## 📋 Entity Specifications
+## 📋 Table Definitions
 
-### 1. User Entity
+### 1. Users Table
+
+**Simple authentication and user profile.**
+
+```sql
+CREATE TABLE users (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email           VARCHAR(255) NOT NULL UNIQUE,
+    password_hash   VARCHAR(255) NOT NULL,
+    first_name      VARCHAR(100) NOT NULL,
+    last_name       VARCHAR(100),
+    currency        VARCHAR(3) NOT NULL DEFAULT 'USD',
+    created_at      TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+-- Index for login
+CREATE INDEX idx_users_email ON users(email);
+```
+
+**Java Entity:**
 
 ```java
 @Entity
-@Table(name = "users", indexes = {
-    @Index(name = "idx_users_email", columnList = "email"),
-    @Index(name = "idx_users_status", columnList = "status"),
-    @Index(name = "idx_users_deleted_at", columnList = "deleted_at")
-})
-public class User extends SoftDeletableEntity {
+@Table(name = "users")
+public class User {
     
-    @Column(nullable = false, unique = true, length = 255)
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+    
+    @Column(nullable = false, unique = true)
     private String email;
     
-    @Column(name = "password_hash", nullable = false, length = 255)
+    @Column(name = "password_hash", nullable = false)
     private String passwordHash;
     
-    @Column(name = "first_name", nullable = false, length = 100)
+    @Column(name = "first_name", nullable = false)
     private String firstName;
     
-    @Column(name = "last_name", length = 100)
+    @Column(name = "last_name")
     private String lastName;
-    
-    @Column(name = "avatar_url", length = 500)
-    private String avatarUrl;
-    
-    @Column(length = 20)
-    private String phone;
-    
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private UserRole role = UserRole.USER;
-    
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
-    private UserStatus status = UserStatus.PENDING_VERIFICATION;
-    
-    @Column(name = "email_verified", nullable = false)
-    private Boolean emailVerified = false;
-    
-    @Column(name = "email_verified_at")
-    private LocalDateTime emailVerifiedAt;
-    
-    @Column(name = "last_login_at")
-    private LocalDateTime lastLoginAt;
-    
-    @Column(name = "preferred_currency", nullable = false, length = 3)
-    private String preferredCurrency = "USD";
-    
-    @Column(nullable = false, length = 50)
-    private String timezone = "UTC";
-    
-    @Column(nullable = false, length = 10)
-    private String locale = "en-US";
-    
-    @Type(JsonBinaryType.class)
-    @Column(columnDefinition = "jsonb")
-    private Map<String, Object> settings = new HashMap<>();
-    
-    // Relationships
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<UserSession> sessions = new ArrayList<>();
-    
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
-    private List<Wallet> wallets = new ArrayList<>();
-    
-    // ... more relationships
-}
-```
-
-### 2. Wallet Entity
-
-```java
-@Entity
-@Table(name = "wallets", indexes = {
-    @Index(name = "idx_wallets_user_id", columnList = "user_id"),
-    @Index(name = "idx_wallets_type", columnList = "type"),
-    @Index(name = "idx_wallets_is_archived", columnList = "is_archived")
-})
-public class Wallet extends SoftDeletableEntity {
-    
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "user_id", nullable = false)
-    private User user;
-    
-    @Column(nullable = false, length = 100)
-    private String name;
-    
-    @Column(length = 255)
-    private String description;
-    
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private WalletType type = WalletType.PERSONAL;
     
     @Column(nullable = false, length = 3)
     private String currency = "USD";
     
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+    
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+    
+    // Relationships
+    @OneToMany(mappedBy = "user")
+    private List<Wallet> wallets;
+    
+    @OneToMany(mappedBy = "user")
+    private List<Category> categories;
+    
+    @PrePersist
+    protected void onCreate() {
+        createdAt = LocalDateTime.now();
+        updatedAt = LocalDateTime.now();
+    }
+    
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
+}
+```
+
+---
+
+### 2. Wallets Table
+
+**Simple wallet/account management.**
+
+```sql
+CREATE TABLE wallets (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name            VARCHAR(100) NOT NULL,
+    balance         DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+    currency        VARCHAR(3) NOT NULL DEFAULT 'USD',
+    is_default      BOOLEAN NOT NULL DEFAULT false,
+    created_at      TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+-- Indexes
+CREATE INDEX idx_wallets_user_id ON wallets(user_id);
+
+-- Constraint: Only one default wallet per user
+CREATE UNIQUE INDEX idx_wallets_user_default 
+    ON wallets(user_id) 
+    WHERE is_default = true;
+```
+
+**Java Entity:**
+
+```java
+@Entity
+@Table(name = "wallets")
+public class Wallet {
+    
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+    
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+    
+    @Column(nullable = false)
+    private String name;
+    
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal balance = BigDecimal.ZERO;
     
-    @Column(name = "initial_balance", nullable = false, precision = 15, scale = 2)
-    private BigDecimal initialBalance = BigDecimal.ZERO;
-    
-    @Column(length = 50)
-    private String icon;
-    
-    @Column(length = 7)
-    private String color;
+    @Column(nullable = false, length = 3)
+    private String currency = "USD";
     
     @Column(name = "is_default", nullable = false)
     private Boolean isDefault = false;
     
-    @Column(name = "is_archived", nullable = false)
-    private Boolean isArchived = false;
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
     
-    @Column(name = "exclude_from_stats", nullable = false)
-    private Boolean excludeFromStats = false;
-    
-    @Column(name = "sort_order", nullable = false)
-    private Integer sortOrder = 0;
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
     
     // Relationships
-    @OneToMany(mappedBy = "wallet", cascade = CascadeType.ALL)
-    private List<Transaction> transactions = new ArrayList<>();
+    @OneToMany(mappedBy = "wallet")
+    private List<Transaction> transactions;
     
-    @OneToMany(mappedBy = "wallet", cascade = CascadeType.ALL)
-    private List<WalletMember> members = new ArrayList<>();
+    @PrePersist
+    protected void onCreate() {
+        createdAt = LocalDateTime.now();
+        updatedAt = LocalDateTime.now();
+    }
     
-    @OneToMany(mappedBy = "wallet", cascade = CascadeType.ALL)
-    private List<Budget> budgets = new ArrayList<>();
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
 }
 ```
 
-### 3. Transaction Entity
+---
+
+### 3. Categories Table
+
+**Simple category system with optional parent-child relationship.**
+
+```sql
+CREATE TABLE categories (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id         UUID REFERENCES users(id) ON DELETE CASCADE,
+    name            VARCHAR(100) NOT NULL,
+    type            VARCHAR(20) NOT NULL CHECK (type IN ('INCOME', 'EXPENSE')),
+    icon            VARCHAR(50),
+    color           VARCHAR(7),
+    parent_id       UUID REFERENCES categories(id) ON DELETE SET NULL,
+    is_system       BOOLEAN NOT NULL DEFAULT false,
+    created_at      TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMP NOT NULL DEFAULT NOW(),
+    
+    -- Either system category (user_id = NULL) or user category
+    CONSTRAINT chk_category_owner CHECK (
+        (is_system = true AND user_id IS NULL) OR 
+        (is_system = false AND user_id IS NOT NULL)
+    )
+);
+
+-- Indexes
+CREATE INDEX idx_categories_user_id ON categories(user_id);
+CREATE INDEX idx_categories_type ON categories(type);
+CREATE INDEX idx_categories_parent_id ON categories(parent_id);
+```
+
+**Java Entity:**
 
 ```java
 @Entity
-@Table(name = "transactions", indexes = {
-    @Index(name = "idx_transactions_user_id", columnList = "user_id"),
-    @Index(name = "idx_transactions_wallet_id", columnList = "wallet_id"),
-    @Index(name = "idx_transactions_category_id", columnList = "category_id"),
-    @Index(name = "idx_transactions_type", columnList = "type"),
-    @Index(name = "idx_transactions_status", columnList = "status"),
-    @Index(name = "idx_transactions_date", columnList = "transaction_date"),
-    @Index(name = "idx_transactions_user_wallet_date", 
-           columnList = "user_id, wallet_id, transaction_date")
-})
-public class Transaction extends SoftDeletableEntity {
+@Table(name = "categories")
+public class Category {
     
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+    
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id")
+    private User user;
+    
+    @Column(nullable = false)
+    private String name;
+    
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private TransactionType type;
+    
+    private String icon;
+    private String color;
+    
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_id")
+    private Category parent;
+    
+    @OneToMany(mappedBy = "parent")
+    private List<Category> subcategories;
+    
+    @Column(name = "is_system", nullable = false)
+    private Boolean isSystem = false;
+    
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+    
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+    
+    // Relationships
+    @OneToMany(mappedBy = "category")
+    private List<Transaction> transactions;
+    
+    @PrePersist
+    protected void onCreate() {
+        createdAt = LocalDateTime.now();
+        updatedAt = LocalDateTime.now();
+    }
+    
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
+}
+```
+
+---
+
+### 4. Transactions Table
+
+**Core transaction tracking.**
+
+```sql
+CREATE TABLE transactions (
+    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id             UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    wallet_id           UUID NOT NULL REFERENCES wallets(id) ON DELETE CASCADE,
+    category_id         UUID REFERENCES categories(id) ON DELETE SET NULL,
+    type                VARCHAR(20) NOT NULL CHECK (type IN ('INCOME', 'EXPENSE', 'TRANSFER')),
+    amount              DECIMAL(15, 2) NOT NULL CHECK (amount > 0),
+    description         VARCHAR(255),
+    transaction_date    TIMESTAMP NOT NULL DEFAULT NOW(),
+    created_at          TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+-- Indexes for common queries
+CREATE INDEX idx_transactions_user_id ON transactions(user_id);
+CREATE INDEX idx_transactions_wallet_id ON transactions(wallet_id);
+CREATE INDEX idx_transactions_category_id ON transactions(category_id);
+CREATE INDEX idx_transactions_date ON transactions(transaction_date);
+CREATE INDEX idx_transactions_type ON transactions(type);
+
+-- Composite index for user's transactions by date
+CREATE INDEX idx_transactions_user_date 
+    ON transactions(user_id, transaction_date DESC);
+```
+
+**Java Entity:**
+
+```java
+@Entity
+@Table(name = "transactions")
+public class Transaction {
+    
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+    
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
     
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "wallet_id", nullable = false)
     private Wallet wallet;
     
@@ -371,123 +351,119 @@ public class Transaction extends SoftDeletableEntity {
     private Category category;
     
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
+    @Column(nullable = false)
     private TransactionType type;
-    
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private TransactionStatus status = TransactionStatus.COMPLETED;
     
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal amount;
     
-    @Column(nullable = false, length = 3)
-    private String currency;
-    
-    @Column(name = "exchange_rate", precision = 10, scale = 6)
-    private BigDecimal exchangeRate = BigDecimal.ONE;
-    
-    @Column(length = 255)
     private String description;
-    
-    @Column(columnDefinition = "TEXT")
-    private String notes;
     
     @Column(name = "transaction_date", nullable = false)
     private LocalDateTime transactionDate;
     
-    @Column(name = "reference_number", length = 100)
-    private String referenceNumber;
-    
-    @Column(length = 255)
-    private String location;
-    
-    @Column(precision = 10, scale = 8)
-    private BigDecimal latitude;
-    
-    @Column(precision = 11, scale = 8)
-    private BigDecimal longitude;
-    
-    @Column(name = "is_recurring", nullable = false)
-    private Boolean isRecurring = false;
-    
-    @Column(name = "recurring_transaction_id")
-    private UUID recurringTransactionId;
-    
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "transfer_wallet_id")
-    private Wallet transferWallet;
-    
-    // Many-to-Many with Tags
-    @ManyToMany
-    @JoinTable(
-        name = "transaction_tags",
-        joinColumns = @JoinColumn(name = "transaction_id"),
-        inverseJoinColumns = @JoinColumn(name = "tag_id")
-    )
-    private Set<Tag> tags = new HashSet<>();
-    
-    // One-to-One with Receipt
-    @OneToOne(mappedBy = "transaction", cascade = CascadeType.ALL)
-    private Receipt receipt;
-}
-```
-
-## 🔑 Key Database Features
-
-### 1. Enumerations
-
-All enums are stored as VARCHAR to avoid numeric enum issues and improve readability:
-
-```sql
-CREATE TYPE user_role AS ENUM ('USER', 'ADMIN', 'SUPER_ADMIN');
-CREATE TYPE user_status AS ENUM ('ACTIVE', 'INACTIVE', 'SUSPENDED', 'PENDING_VERIFICATION');
-CREATE TYPE wallet_type AS ENUM ('PERSONAL', 'SHARED', 'SAVINGS', 'BUSINESS');
-CREATE TYPE transaction_type AS ENUM ('INCOME', 'EXPENSE', 'TRANSFER');
-CREATE TYPE transaction_status AS ENUM ('PENDING', 'COMPLETED', 'CANCELLED', 'FAILED');
-CREATE TYPE recurrence_frequency AS ENUM ('DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY');
-CREATE TYPE budget_period AS ENUM ('DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY');
-CREATE TYPE notification_type AS ENUM ('ALERT', 'REMINDER', 'INFO', 'WARNING', 'SUCCESS');
-CREATE TYPE notification_status AS ENUM ('UNREAD', 'READ', 'ARCHIVED');
-```
-
-### 2. Soft Deletes
-
-Most entities support soft deletion via `deleted_at` timestamp:
-
-```java
-@MappedSuperclass
-public abstract class SoftDeletableEntity extends BaseEntity {
-    
-    @Column(name = "deleted_at")
-    private LocalDateTime deletedAt;
-    
-    @PreRemove
-    public void preRemove() {
-        this.deletedAt = LocalDateTime.now();
-    }
-    
-    public boolean isDeleted() {
-        return this.deletedAt != null;
-    }
-}
-```
-
-### 3. Automatic Timestamps
-
-```java
-@MappedSuperclass
-public abstract class BaseEntity {
-    
-    @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
-    private UUID id;
-    
-    @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
     
-    @LastModifiedDate
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+    
+    @PrePersist
+    protected void onCreate() {
+        createdAt = LocalDateTime.now();
+        updatedAt = LocalDateTime.now();
+        if (transactionDate == null) {
+            transactionDate = LocalDateTime.now();
+        }
+    }
+    
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
+}
+```
+
+---
+
+### 5. Budgets Table
+
+**Simple budget tracking.**
+
+```sql
+CREATE TABLE budgets (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    category_id     UUID REFERENCES categories(id) ON DELETE CASCADE,
+    wallet_id       UUID REFERENCES wallets(id) ON DELETE CASCADE,
+    name            VARCHAR(100) NOT NULL,
+    amount          DECIMAL(15, 2) NOT NULL CHECK (amount > 0),
+    period          VARCHAR(20) NOT NULL CHECK (period IN ('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY')),
+    start_date      DATE NOT NULL,
+    end_date        DATE,
+    is_active       BOOLEAN NOT NULL DEFAULT true,
+    created_at      TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMP NOT NULL DEFAULT NOW(),
+    
+    -- Budget must be for either category or wallet, not both
+    CONSTRAINT chk_budget_scope CHECK (
+        (category_id IS NOT NULL AND wallet_id IS NULL) OR
+        (category_id IS NULL AND wallet_id IS NOT NULL)
+    )
+);
+
+-- Indexes
+CREATE INDEX idx_budgets_user_id ON budgets(user_id);
+CREATE INDEX idx_budgets_category_id ON budgets(category_id);
+CREATE INDEX idx_budgets_wallet_id ON budgets(wallet_id);
+CREATE INDEX idx_budgets_active ON budgets(is_active) WHERE is_active = true;
+```
+
+**Java Entity:**
+
+```java
+@Entity
+@Table(name = "budgets")
+public class Budget {
+    
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+    
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+    
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id")
+    private Category category;
+    
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "wallet_id")
+    private Wallet wallet;
+    
+    @Column(nullable = false)
+    private String name;
+    
+    @Column(nullable = false, precision = 15, scale = 2)
+    private BigDecimal amount;
+    
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private BudgetPeriod period;
+    
+    @Column(name = "start_date", nullable = false)
+    private LocalDate startDate;
+    
+    @Column(name = "end_date")
+    private LocalDate endDate;
+    
+    @Column(name = "is_active", nullable = false)
+    private Boolean isActive = true;
+    
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+    
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
     
@@ -504,294 +480,272 @@ public abstract class BaseEntity {
 }
 ```
 
-### 4. Database Triggers
+---
 
-#### Wallet Balance Update Trigger
+## 🎯 Enumerations (Simplified)
 
-Automatically updates wallet balance when transactions are inserted/updated/deleted:
+```java
+public enum TransactionType {
+    INCOME,
+    EXPENSE,
+    TRANSFER
+}
+
+public enum BudgetPeriod {
+    DAILY,
+    WEEKLY,
+    MONTHLY,
+    YEARLY
+}
+```
+
+---
+
+## 🔧 Database Triggers (Optional)
+
+### Auto-update Wallet Balance
 
 ```sql
 CREATE OR REPLACE FUNCTION update_wallet_balance()
 RETURNS TRIGGER AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
-        IF NEW.status = 'COMPLETED' AND NEW.deleted_at IS NULL THEN
-            IF NEW.type = 'INCOME' THEN
-                UPDATE wallets SET balance = balance + NEW.amount 
-                WHERE id = NEW.wallet_id;
-            ELSIF NEW.type = 'EXPENSE' THEN
-                UPDATE wallets SET balance = balance - NEW.amount 
-                WHERE id = NEW.wallet_id;
-            ELSIF NEW.type = 'TRANSFER' THEN
-                UPDATE wallets SET balance = balance - NEW.amount 
-                WHERE id = NEW.wallet_id;
-                IF NEW.transfer_wallet_id IS NOT NULL THEN
-                    UPDATE wallets SET balance = balance + NEW.amount 
-                    WHERE id = NEW.transfer_wallet_id;
-                END IF;
-            END IF;
+        IF NEW.type = 'INCOME' THEN
+            UPDATE wallets 
+            SET balance = balance + NEW.amount,
+                updated_at = NOW()
+            WHERE id = NEW.wallet_id;
+        ELSIF NEW.type = 'EXPENSE' THEN
+            UPDATE wallets 
+            SET balance = balance - NEW.amount,
+                updated_at = NOW()
+            WHERE id = NEW.wallet_id;
         END IF;
-        RETURN NEW;
-    -- Similar logic for UPDATE and DELETE
+    ELSIF TG_OP = 'DELETE' THEN
+        IF OLD.type = 'INCOME' THEN
+            UPDATE wallets 
+            SET balance = balance - OLD.amount,
+                updated_at = NOW()
+            WHERE id = OLD.wallet_id;
+        ELSIF OLD.type = 'EXPENSE' THEN
+            UPDATE wallets 
+            SET balance = balance + OLD.amount,
+                updated_at = NOW()
+            WHERE id = OLD.wallet_id;
+        END IF;
     END IF;
+    RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER trigger_update_wallet_balance
-    AFTER INSERT OR UPDATE OR DELETE ON transactions
+CREATE TRIGGER trg_update_wallet_balance
+    AFTER INSERT OR DELETE ON transactions
     FOR EACH ROW EXECUTE FUNCTION update_wallet_balance();
 ```
 
-#### Budget Spent Amount Trigger
+---
 
-Automatically updates budget spent amount based on transactions:
-
-```sql
-CREATE OR REPLACE FUNCTION update_budget_spent_amount()
-RETURNS TRIGGER AS $$
-BEGIN
-    -- Update matching budgets when expense transactions occur
-    -- Implementation details...
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER trigger_update_budget_spent
-    AFTER INSERT OR UPDATE ON transactions
-    FOR EACH ROW EXECUTE FUNCTION update_budget_spent_amount();
-```
-
-## 🗂️ Indexing Strategy
-
-### Primary Indexes
-
-1. **Foreign Key Indexes** - Automatically created for all FK relationships
-2. **Unique Indexes** - On email, (user_id + name) combinations
-3. **Composite Indexes** - For common query patterns
-
-### Query-Specific Indexes
+## 📝 Initial Data (System Categories)
 
 ```sql
--- Frequently accessed user data
-CREATE INDEX idx_users_email ON users(email);
-CREATE INDEX idx_users_status ON users(status);
-CREATE INDEX idx_users_deleted_at ON users(deleted_at) WHERE deleted_at IS NULL;
+-- System Income Categories
+INSERT INTO categories (name, type, icon, color, is_system) VALUES
+('Salary', 'INCOME', '💼', '#10B981', true),
+('Freelance', 'INCOME', '💻', '#059669', true),
+('Investment', 'INCOME', '📈', '#34D399', true),
+('Gift', 'INCOME', '🎁', '#6EE7B7', true),
+('Other Income', 'INCOME', '💰', '#A7F3D0', true);
 
--- Transaction queries
-CREATE INDEX idx_transactions_user_wallet_date 
-    ON transactions(user_id, wallet_id, transaction_date DESC);
-    
-CREATE INDEX idx_transactions_user_category_date 
-    ON transactions(user_id, category_id, transaction_date DESC);
-    
-CREATE INDEX idx_transactions_type_status 
-    ON transactions(type, status) WHERE deleted_at IS NULL;
-
--- Budget tracking
-CREATE INDEX idx_budgets_user_active 
-    ON budgets(user_id, is_active) WHERE deleted_at IS NULL;
-    
--- Notifications
-CREATE INDEX idx_notifications_user_unread 
-    ON notifications(user_id, status) WHERE status = 'UNREAD';
+-- System Expense Categories
+INSERT INTO categories (name, type, icon, color, is_system) VALUES
+('Food & Dining', 'EXPENSE', '🍔', '#EF4444', true),
+('Transportation', 'EXPENSE', '🚗', '#F97316', true),
+('Shopping', 'EXPENSE', '🛍️', '#F59E0B', true),
+('Entertainment', 'EXPENSE', '🎬', '#8B5CF6', true),
+('Bills & Utilities', 'EXPENSE', '📱', '#3B82F6', true),
+('Healthcare', 'EXPENSE', '🏥', '#EC4899', true),
+('Education', 'EXPENSE', '📚', '#06B6D4', true),
+('Other Expense', 'EXPENSE', '💸', '#6B7280', true);
 ```
-
-## 🔐 Database Security
-
-### Row-Level Security (Future Enhancement)
-
-```sql
--- Example: Users can only access their own data
-CREATE POLICY user_isolation_policy ON transactions
-    FOR ALL
-    TO app_user
-    USING (user_id = current_setting('app.current_user_id')::UUID);
-```
-
-### Encrypted Columns (Sensitive Data)
-
-```java
-@Entity
-public class User {
-    // Encrypted at application level
-    @Convert(converter = CryptoConverter.class)
-    @Column(name = "ssn")
-    private String socialSecurityNumber;
-}
-```
-
-## 🔄 Database Migrations
-
-### Flyway Migration Strategy
-
-```
-src/main/resources/db/migration/
-├── V1__Initial_Schema.sql                # Core tables
-├── V2__Add_Indexes.sql                   # Performance indexes
-├── V3__Add_Triggers.sql                  # Business logic triggers
-├── V4__Seed_System_Categories.sql        # Initial data
-├── V5__Add_Notifications.sql             # New feature
-└── V6__Alter_Transaction_Add_Location.sql # Schema evolution
-```
-
-### Migration Naming Convention
-
-```
-V{version}__{description}.sql
-
-V = Versioned migration
-{version} = Sequential number (1, 2, 3...)
-__ = Separator (two underscores)
-{description} = Snake_case description
-```
-
-### Example Migration
-
-```sql
--- V1__Initial_Schema.sql
--- Description: Create core tables for SkyWallet
-
--- Enable extensions
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-CREATE EXTENSION IF NOT EXISTS "pgcrypto";
-
--- Create users table
-CREATE TABLE users (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    email VARCHAR(255) NOT NULL UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
-    first_name VARCHAR(100) NOT NULL,
-    last_name VARCHAR(100),
-    role VARCHAR(20) NOT NULL DEFAULT 'USER',
-    status VARCHAR(30) NOT NULL DEFAULT 'PENDING_VERIFICATION',
-    preferred_currency VARCHAR(3) NOT NULL DEFAULT 'USD',
-    timezone VARCHAR(50) NOT NULL DEFAULT 'UTC',
-    locale VARCHAR(10) NOT NULL DEFAULT 'en-US',
-    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    deleted_at TIMESTAMP
-);
-
--- Create wallets table
--- ...more tables
-```
-
-## 📊 Database Performance Tuning
-
-### Connection Pooling (HikariCP)
-
-```properties
-# application.properties
-spring.datasource.hikari.maximum-pool-size=10
-spring.datasource.hikari.minimum-idle=5
-spring.datasource.hikari.connection-timeout=20000
-spring.datasource.hikari.idle-timeout=300000
-spring.datasource.hikari.max-lifetime=1200000
-spring.datasource.hikari.leak-detection-threshold=60000
-```
-
-### Query Performance
-
-```java
-// Use pagination for large result sets
-Page<Transaction> findByUserId(UUID userId, Pageable pageable);
-
-// Use fetch joins to prevent N+1 queries
-@Query("SELECT t FROM Transaction t JOIN FETCH t.wallet JOIN FETCH t.category WHERE t.userId = :userId")
-List<Transaction> findByUserIdWithDetails(@Param("userId") UUID userId);
-
-// Use projections for read-only queries
-interface TransactionSummary {
-    UUID getId();
-    BigDecimal getAmount();
-    String getDescription();
-}
-```
-
-## 🧪 Test Data Strategy
-
-### H2 for Testing
-
-```properties
-# application-test.properties
-spring.datasource.url=jdbc:h2:mem:testdb
-spring.datasource.driver-class-name=org.h2.Driver
-spring.jpa.database-platform=org.hibernate.dialect.H2Dialect
-spring.jpa.hibernate.ddl-auto=create-drop
-```
-
-### Test Data Builders
-
-```java
-@Component
-public class TestDataFactory {
-    
-    public User createTestUser(String email) {
-        return User.builder()
-            .email(email)
-            .passwordHash("$2a$10$...")
-            .firstName("Test")
-            .lastName("User")
-            .role(UserRole.USER)
-            .status(UserStatus.ACTIVE)
-            .build();
-    }
-    
-    public Wallet createTestWallet(User user, String name) {
-        return Wallet.builder()
-            .user(user)
-            .name(name)
-            .type(WalletType.PERSONAL)
-            .currency("USD")
-            .balance(BigDecimal.valueOf(1000))
-            .build();
-    }
-}
-```
-
-## 📈 Monitoring & Maintenance
-
-### Database Health Checks
-
-```sql
--- Connection count
-SELECT count(*) FROM pg_stat_activity WHERE datname = 'skywallet_db';
-
--- Slow queries
-SELECT query, mean_exec_time, calls 
-FROM pg_stat_statements 
-ORDER BY mean_exec_time DESC 
-LIMIT 10;
-
--- Table sizes
-SELECT 
-    schemaname,
-    tablename,
-    pg_size_pretty(pg_total_relation_size(schemaname||'.'||tablename)) AS size
-FROM pg_tables
-WHERE schemaname = 'public'
-ORDER BY pg_total_relation_size(schemaname||'.'||tablename) DESC;
-
--- Index usage
-SELECT 
-    schemaname,
-    tablename,
-    indexname,
-    idx_scan,
-    idx_tup_read,
-    idx_tup_fetch
-FROM pg_stat_user_indexes
-ORDER BY idx_scan DESC;
-```
-
-## 🔮 Future Enhancements
-
-1. **Partitioning** - Partition transactions table by date for better performance
-2. **Read Replicas** - For read-heavy analytics queries
-3. **Sharding** - Horizontal partitioning by user_id for extreme scale
-4. **Time-Series DB** - Separate analytics data to TimescaleDB
-5. **Full-Text Search** - PostgreSQL full-text search for transactions
-6. **Audit Logging** - Temporal tables for change tracking
 
 ---
 
-**Note:** This schema is designed for OLTP workloads. For OLAP (analytics), consider creating separate materialized views or an OLAP database.
+## 🔄 Migration Strategy
+
+### Using Flyway
+
+```
+src/main/resources/db/migration/
+├── V1__Create_Users_Table.sql
+├── V2__Create_Wallets_Table.sql
+├── V3__Create_Categories_Table.sql
+├── V4__Create_Transactions_Table.sql
+├── V5__Create_Budgets_Table.sql
+├── V6__Add_Triggers.sql
+└── V7__Insert_System_Categories.sql
+```
+
+**Example Migration - V1__Create_Users_Table.sql:**
+
+```sql
+CREATE TABLE users (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email           VARCHAR(255) NOT NULL UNIQUE,
+    password_hash   VARCHAR(255) NOT NULL,
+    first_name      VARCHAR(100) NOT NULL,
+    last_name       VARCHAR(100),
+    currency        VARCHAR(3) NOT NULL DEFAULT 'USD',
+    created_at      TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_users_email ON users(email);
+```
+
+---
+
+## 🧪 Sample Queries
+
+### Get User's Total Balance
+
+```sql
+SELECT 
+    u.email,
+    SUM(w.balance) as total_balance,
+    u.currency
+FROM users u
+LEFT JOIN wallets w ON w.user_id = u.id
+WHERE u.id = ?
+GROUP BY u.id, u.email, u.currency;
+```
+
+### Get Monthly Spending by Category
+
+```sql
+SELECT 
+    c.name as category,
+    SUM(t.amount) as total_spent,
+    COUNT(t.id) as transaction_count
+FROM transactions t
+JOIN categories c ON c.id = t.category_id
+WHERE t.user_id = ?
+  AND t.type = 'EXPENSE'
+  AND t.transaction_date >= date_trunc('month', CURRENT_DATE)
+  AND t.transaction_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'
+GROUP BY c.id, c.name
+ORDER BY total_spent DESC;
+```
+
+### Check Budget Status
+
+```sql
+SELECT 
+    b.name,
+    b.amount as budget_amount,
+    COALESCE(SUM(t.amount), 0) as spent_amount,
+    b.amount - COALESCE(SUM(t.amount), 0) as remaining,
+    ROUND((COALESCE(SUM(t.amount), 0) / b.amount) * 100, 2) as usage_percentage
+FROM budgets b
+LEFT JOIN transactions t ON 
+    t.category_id = b.category_id
+    AND t.type = 'EXPENSE'
+    AND t.transaction_date >= b.start_date
+    AND (b.end_date IS NULL OR t.transaction_date <= b.end_date)
+WHERE b.user_id = ?
+  AND b.is_active = true
+GROUP BY b.id, b.name, b.amount;
+```
+
+---
+
+## 🚀 What We Simplified
+
+### Removed from Original Design
+
+1. ❌ Soft deletes (`deleted_at`)
+2. ❌ User sessions table
+3. ❌ Notification preferences
+4. ❌ Wallet members (shared wallets)
+5. ❌ Transaction tags
+6. ❌ Recurring transactions table
+7. ❌ Receipts table
+8. ❌ Notifications table
+9. ❌ Complex wallet types
+10. ❌ Transaction status (always completed)
+11. ❌ Exchange rates
+12. ❌ Location tracking
+13. ❌ Reference numbers
+
+### Kept for Flexibility
+
+✅ User profiles
+✅ Multiple wallets
+✅ Transaction categorization (with hierarchy)
+✅ Budget tracking
+✅ Basic timestamps
+✅ Transaction types (income, expense, transfer)
+
+---
+
+## 🎯 When to Add Complexity
+
+Add these features **only when needed**:
+
+| Feature                | When to Add                                      |
+|------------------------|--------------------------------------------------|
+| Soft Deletes           | When users need to restore deleted data          |
+| Tags                   | When categories aren't flexible enough           |
+| Shared Wallets         | When multiple users need same wallet             |
+| Recurring Transactions | When automation is essential                     |
+| Receipts               | When expense documentation is required           |
+| Notifications          | When real-time alerts are needed                 |
+| Sessions               | When you need multi-device tracking              |
+| Transaction Status     | When you have pending/scheduled transactions     |
+| Location Tracking      | When GPS-based insights are valuable             |
+| Audit Logs             | When compliance or debugging history is required |
+
+---
+
+## 📊 Quick Setup Commands
+
+```sql
+-- Create database
+CREATE DATABASE skywallet_db;
+
+-- Create user
+CREATE USER skywallet_user WITH PASSWORD 'your_password';
+
+-- Grant permissions
+GRANT ALL PRIVILEGES ON DATABASE skywallet_db TO skywallet_user;
+
+-- Connect to database
+\c skywallet_db
+
+-- Run migrations (handled by Flyway in Spring Boot)
+```
+
+---
+
+## 🎓 Learning Path
+
+1. ✅ **Start here** - Implement these 5 core tables
+2. ✅ Build CRUD operations for each entity
+3. ✅ Implement basic authentication
+4. ✅ Create transaction and budget APIs
+5. ✅ Add validation and error handling
+6. ✅ Write unit and integration tests
+7. ⏭️ **Then expand** - Add features from "When to Add Complexity"
+
+---
+
+## 💡 Key Principles
+
+1. **Start Simple** - Get core functionality working first
+2. **Add Incrementally** - Add complexity based on real needs
+3. **Test Often** - Verify each addition works correctly
+4. **Document Changes** - Keep track of schema evolution
+5. **Performance Later** - Optimize after it works
+
+---
+
+**Remember:** This design gives you everything needed for a functional expense tracker while remaining simple enough to understand and modify quickly. Add complexity only when you hit real limitations!
