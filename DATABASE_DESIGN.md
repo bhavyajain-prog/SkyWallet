@@ -1,58 +1,88 @@
-# SkyWallet - Simplified Database Design
+# SkyWallet - Database Design
 
 ## 📊 Overview
 
-This is a **practice-focused, simplified database design** for SkyWallet that maintains flexibility while removing production complexity. Perfect for learning and iterative development.
+SkyWallet uses a **layered financial hierarchy** that gives users fine-grained control over their money:
 
-**Philosophy:** Start simple, add complexity only when needed.
+```
+User → Account → Wallet (partition) → Transaction
+```
+
+Each user can have multiple **accounts** (e.g. "Personal", "Business"), and each account is split into **wallet partitions** — like disk partitions on a storage device — that earmark money for specific purposes (rent, food, savings, etc.).
+
+Additionally, a **Debt/Credit Ledger** module tracks money owed to and from contacts, with **Splitwise-style friend groups** for shared expense splitting.
+
+**Philosophy:** Model real-world financial thinking. People don't just have wallets — they mentally allocate money into categories. SkyWallet makes that explicit.
 
 ## 🗄️ Technology Stack
 
 - **PostgreSQL** - Primary database
 - **Spring Data JPA** - ORM
 - **Hibernate** - JPA implementation
+- **Flyway** - Database migrations
 - **H2** - In-memory database for testing
 
-## 📐 Core Entities (Simplified)
+## 📐 Core Entities (14 tables)
 
-We'll focus on **5 core tables** to start:
+### Module 1: Financial Core (6 tables)
 
 1. **users** - User accounts
-2. **wallets** - Financial accounts
-3. **categories** - Transaction categories
-4. **transactions** - Financial transactions
-5. **budgets** - Budget tracking
+2. **accounts** - Top-level financial containers
+3. **wallets** - Partitions within an account
+4. **categories** - Transaction categories
+5. **transactions** - Financial transactions
+6. **budgets** - Budget tracking
+
+### Module 2: Debt/Credit Ledger (6 tables)
+
+7. **contacts** - User's address book
+8. **ledger_entries** - Debt/credit logbook
+9. **friend_groups** - Splitwise-style groups
+10. **friend_group_members** - Group membership
+11. **group_expenses** - Shared expenses
+12. **expense_splits** - Per-member expense shares
 
 ### Visual Schema
 
 ```
 ┌─────────────┐
-│    users    │──────┐
-└─────────────┘      │
-       │             │
-       │ 1           │ 1
-       │             │
-       │ *           │ *
-┌─────────────┐   ┌──────────────┐
-│   wallets   │   │  categories  │
-└─────────────┘   └──────────────┘
-       │                  │
-       │ 1                │ 1
-       │                  │
-       │ *                │ *
-       └───┐         ┌────┘
-           │         │
-      ┌────▼─────────▼────┐
-      │   transactions    │
-      └───────────────────┘
-                │
-                │ *
-                │
-                │ 1
-         ┌──────▼──────┐
-         │   budgets   │
-         └─────────────┘
+│    users    │────────────────────────────────────────┐
+└─────────────┘                                        │
+       │ 1                                             │ 1
+       │                                               │
+       │ *                                             │ *
+┌─────────────┐    ┌──────────────┐             ┌──────────────┐
+│  accounts   │    │  categories  │             │   contacts   │
+└─────────────┘    └──────────────┘             └──────────────┘
+       │ 1                │ 1                          │
+       │                  │                            │
+       │ *                │ *                          │ 1
+┌─────────────┐    ┌──────────────────┐                │
+│   wallets   │◄───┤   transactions   │                │ *
+│ (partitions)│    └──────────────────┘         ┌──────────────┐
+└─────────────┘                                │ledger_entries │
+       │                                       └──────────────┘
+       │ 1
+       │
+       │ *
+┌─────────────┐
+│   budgets   │
+└─────────────┘
+
+     ─── Debt/Credit Module (Splitwise-style) ───
+
+┌───────────────┐         ┌──────────────────────┐
+│ friend_groups │────1:*──│ friend_group_members  │
+└───────────────┘         └──────────────────────┘
+       │ 1                         │ 1
+       │                           │
+       │ *                         │ *
+┌───────────────┐         ┌──────────────────┐
+│group_expenses │────1:*──│ expense_splits   │
+└───────────────┘         └──────────────────┘
 ```
+
+---
 
 ## 📋 Table Definitions
 
@@ -72,7 +102,6 @@ CREATE TABLE users (
     updated_at      TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
--- Index for login
 CREATE INDEX idx_users_email ON users(email);
 ```
 
@@ -82,78 +111,119 @@ CREATE INDEX idx_users_email ON users(email);
 @Entity
 @Table(name = "users")
 public class User {
-    
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @Id @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-    
-    @Column(nullable = false, unique = true)
     private String email;
-    
-    @Column(name = "password_hash", nullable = false)
     private String passwordHash;
-    
-    @Column(name = "first_name", nullable = false)
     private String firstName;
-    
-    @Column(name = "last_name")
     private String lastName;
-    
-    @Column(nullable = false, length = 3)
     private String currency = "USD";
-    
-    @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
-    
-    @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
-    
+
     // Relationships
-    @OneToMany(mappedBy = "user")
-    private List<Wallet> wallets;
-    
-    @OneToMany(mappedBy = "user")
-    private List<Category> categories;
-    
-    @PrePersist
-    protected void onCreate() {
-        createdAt = LocalDateTime.now();
-        updatedAt = LocalDateTime.now();
-    }
-    
-    @PreUpdate
-    protected void onUpdate() {
-        updatedAt = LocalDateTime.now();
-    }
+    @OneToMany(mappedBy = "user") private List<Account> accounts;
+    @OneToMany(mappedBy = "user") private List<Wallet> wallets;      // denormalized
+    @OneToMany(mappedBy = "user") private List<Category> categories;
+    @OneToMany(mappedBy = "user") private List<Contact> contacts;
 }
 ```
 
 ---
 
-### 2. Wallets Table
+### 2. Accounts Table
 
-**Simple wallet/account management.**
+**Top-level financial container. Each user has multiple accounts (Personal, Business, Savings, etc.).**
+
+The account's balance is computed as `SUM(wallets.balance)` — it doesn't store a balance directly.
+
+```sql
+CREATE TABLE accounts (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id         UUID         NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name            VARCHAR(100) NOT NULL,
+    description     VARCHAR(255),
+    currency        VARCHAR(3)   NOT NULL DEFAULT 'USD',
+    icon            VARCHAR(50),
+    color           VARCHAR(7),
+    is_default      BOOLEAN      NOT NULL DEFAULT false,
+    created_at      TIMESTAMP    NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMP    NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_accounts_user_id ON accounts(user_id);
+CREATE UNIQUE INDEX idx_accounts_user_default
+    ON accounts(user_id) WHERE is_default = true;
+```
+
+**Java Entity:**
+
+```java
+@Entity
+@Table(name = "accounts")
+public class Account {
+    @Id @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+
+    private String name;
+    private String description;
+    private String currency = "USD";
+    private String icon;
+    private String color;
+    private Boolean isDefault = false;
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
+
+    @OneToMany(mappedBy = "account")
+    private List<Wallet> wallets;
+}
+```
+
+---
+
+### 3. Wallets Table (Partitions)
+
+**Partitions within an account — like disk partitions of a storage device.**
+
+Each partition gets an `allocated_amount` that earmarks a portion of the account's total for a specific purpose. The `allocation_mode` controls whether this is a hard limit (blocks transactions) or soft limit (advisory).
 
 ```sql
 CREATE TABLE wallets (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    name            VARCHAR(100) NOT NULL,
-    balance         DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
-    currency        VARCHAR(3) NOT NULL DEFAULT 'USD',
-    is_default      BOOLEAN NOT NULL DEFAULT false,
-    created_at      TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at      TIMESTAMP NOT NULL DEFAULT NOW()
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id           UUID           NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    account_id        UUID           NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    name              VARCHAR(100)   NOT NULL,
+    description       VARCHAR(255),
+    balance           DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+    allocated_amount  DECIMAL(15, 2) NOT NULL DEFAULT 0.00,
+    allocation_mode   VARCHAR(10)    NOT NULL DEFAULT 'HARD'
+                      CHECK (allocation_mode IN ('HARD', 'SOFT')),
+    currency          VARCHAR(3)     NOT NULL DEFAULT 'USD',
+    icon              VARCHAR(50),
+    color             VARCHAR(7),
+    is_default        BOOLEAN        NOT NULL DEFAULT false,
+    created_at        TIMESTAMP      NOT NULL DEFAULT NOW(),
+    updated_at        TIMESTAMP      NOT NULL DEFAULT NOW()
 );
 
--- Indexes
 CREATE INDEX idx_wallets_user_id ON wallets(user_id);
-
--- Constraint: Only one default wallet per user
-CREATE UNIQUE INDEX idx_wallets_user_default 
-    ON wallets(user_id) 
-    WHERE is_default = true;
+CREATE INDEX idx_wallets_account_id ON wallets(account_id);
+CREATE UNIQUE INDEX idx_wallets_account_default
+    ON wallets(account_id) WHERE is_default = true;
 ```
+
+**Key fields:**
+
+| Field | Purpose |
+|---|---|
+| `balance` | Actual current balance (updated by triggers on transaction insert/delete) |
+| `allocated_amount` | How much of the account's total is earmarked for this partition |
+| `allocation_mode` | `HARD` (default) = block transactions exceeding allocation; `SOFT` = advisory only |
+| `user_id` | Denormalized for query performance (canonical path: `account.user_id`) |
 
 **Java Entity:**
 
@@ -161,349 +231,263 @@ CREATE UNIQUE INDEX idx_wallets_user_default
 @Entity
 @Table(name = "wallets")
 public class Wallet {
-    
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @Id @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-    
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
-    private User user;
-    
-    @Column(nullable = false)
+
+    @ManyToOne private User user;        // denormalized
+    @ManyToOne private Account account;  // partition belongs to this account
+
     private String name;
-    
-    @Column(nullable = false, precision = 15, scale = 2)
+    private String description;
     private BigDecimal balance = BigDecimal.ZERO;
-    
-    @Column(nullable = false, length = 3)
+    private BigDecimal allocatedAmount = BigDecimal.ZERO;
+    private AllocationMode allocationMode = AllocationMode.HARD;
     private String currency = "USD";
-    
-    @Column(name = "is_default", nullable = false)
+    private String icon;
+    private String color;
     private Boolean isDefault = false;
-    
-    @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
-    
-    @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
-    
-    // Relationships
-    @OneToMany(mappedBy = "wallet")
-    private List<Transaction> transactions;
-    
-    @PrePersist
-    protected void onCreate() {
-        createdAt = LocalDateTime.now();
-        updatedAt = LocalDateTime.now();
-    }
-    
-    @PreUpdate
-    protected void onUpdate() {
-        updatedAt = LocalDateTime.now();
-    }
+
+    @OneToMany(mappedBy = "wallet") private List<Transaction> transactions;
 }
 ```
 
 ---
 
-### 3. Categories Table
+### 4. Categories Table
 
-**Simple category system with optional parent-child relationship.**
+**Hierarchical category system (unchanged from original).**
 
 ```sql
 CREATE TABLE categories (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id         UUID REFERENCES users(id) ON DELETE CASCADE,
     name            VARCHAR(100) NOT NULL,
-    type            VARCHAR(20) NOT NULL CHECK (type IN ('INCOME', 'EXPENSE')),
+    type            VARCHAR(20)  NOT NULL CHECK (type IN ('INCOME', 'EXPENSE')),
     icon            VARCHAR(50),
     color           VARCHAR(7),
     parent_id       UUID REFERENCES categories(id) ON DELETE SET NULL,
-    is_system       BOOLEAN NOT NULL DEFAULT false,
-    created_at      TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at      TIMESTAMP NOT NULL DEFAULT NOW(),
-    
-    -- Either system category (user_id = NULL) or user category
+    is_system       BOOLEAN      NOT NULL DEFAULT false,
+    created_at      TIMESTAMP    NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMP    NOT NULL DEFAULT NOW(),
+
     CONSTRAINT chk_category_owner CHECK (
-        (is_system = true AND user_id IS NULL) OR 
+        (is_system = true AND user_id IS NULL) OR
         (is_system = false AND user_id IS NOT NULL)
     )
 );
-
--- Indexes
-CREATE INDEX idx_categories_user_id ON categories(user_id);
-CREATE INDEX idx_categories_type ON categories(type);
-CREATE INDEX idx_categories_parent_id ON categories(parent_id);
-```
-
-**Java Entity:**
-
-```java
-@Entity
-@Table(name = "categories")
-public class Category {
-    
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
-    
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
-    private User user;
-    
-    @Column(nullable = false)
-    private String name;
-    
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private TransactionType type;
-    
-    private String icon;
-    private String color;
-    
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "parent_id")
-    private Category parent;
-    
-    @OneToMany(mappedBy = "parent")
-    private List<Category> subcategories;
-    
-    @Column(name = "is_system", nullable = false)
-    private Boolean isSystem = false;
-    
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
-    
-    @Column(name = "updated_at", nullable = false)
-    private LocalDateTime updatedAt;
-    
-    // Relationships
-    @OneToMany(mappedBy = "category")
-    private List<Transaction> transactions;
-    
-    @PrePersist
-    protected void onCreate() {
-        createdAt = LocalDateTime.now();
-        updatedAt = LocalDateTime.now();
-    }
-    
-    @PreUpdate
-    protected void onUpdate() {
-        updatedAt = LocalDateTime.now();
-    }
-}
 ```
 
 ---
 
-### 4. Transactions Table
+### 5. Transactions Table
 
-**Core transaction tracking.**
+**Core transaction tracking — now with denormalized `account_id`.**
 
 ```sql
 CREATE TABLE transactions (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id             UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    wallet_id           UUID NOT NULL REFERENCES wallets(id) ON DELETE CASCADE,
-    category_id         UUID REFERENCES categories(id) ON DELETE SET NULL,
-    type                VARCHAR(20) NOT NULL CHECK (type IN ('INCOME', 'EXPENSE', 'TRANSFER')),
+    user_id             UUID           NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    account_id          UUID           REFERENCES accounts(id) ON DELETE SET NULL,
+    wallet_id           UUID           NOT NULL REFERENCES wallets(id) ON DELETE CASCADE,
+    category_id         UUID           REFERENCES categories(id) ON DELETE SET NULL,
+    type                VARCHAR(20)    NOT NULL CHECK (type IN ('INCOME', 'EXPENSE', 'TRANSFER')),
     amount              DECIMAL(15, 2) NOT NULL CHECK (amount > 0),
     description         VARCHAR(255),
-    transaction_date    TIMESTAMP NOT NULL DEFAULT NOW(),
-    created_at          TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at          TIMESTAMP NOT NULL DEFAULT NOW()
+    transaction_date    TIMESTAMP      NOT NULL DEFAULT NOW(),
+    created_at          TIMESTAMP      NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMP      NOT NULL DEFAULT NOW()
 );
-
--- Indexes for common queries
-CREATE INDEX idx_transactions_user_id ON transactions(user_id);
-CREATE INDEX idx_transactions_wallet_id ON transactions(wallet_id);
-CREATE INDEX idx_transactions_category_id ON transactions(category_id);
-CREATE INDEX idx_transactions_date ON transactions(transaction_date);
-CREATE INDEX idx_transactions_type ON transactions(type);
-
--- Composite index for user's transactions by date
-CREATE INDEX idx_transactions_user_date 
-    ON transactions(user_id, transaction_date DESC);
-```
-
-**Java Entity:**
-
-```java
-@Entity
-@Table(name = "transactions")
-public class Transaction {
-    
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
-    
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
-    private User user;
-    
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "wallet_id", nullable = false)
-    private Wallet wallet;
-    
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "category_id")
-    private Category category;
-    
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private TransactionType type;
-    
-    @Column(nullable = false, precision = 15, scale = 2)
-    private BigDecimal amount;
-    
-    private String description;
-    
-    @Column(name = "transaction_date", nullable = false)
-    private LocalDateTime transactionDate;
-    
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
-    
-    @Column(name = "updated_at", nullable = false)
-    private LocalDateTime updatedAt;
-    
-    @PrePersist
-    protected void onCreate() {
-        createdAt = LocalDateTime.now();
-        updatedAt = LocalDateTime.now();
-        if (transactionDate == null) {
-            transactionDate = LocalDateTime.now();
-        }
-    }
-    
-    @PreUpdate
-    protected void onUpdate() {
-        updatedAt = LocalDateTime.now();
-    }
-}
 ```
 
 ---
 
-### 5. Budgets Table
+### 6. Budgets Table
 
-**Simple budget tracking.**
+**Budget tracking — now with optional `account_id` scope.**
 
 ```sql
 CREATE TABLE budgets (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    category_id     UUID REFERENCES categories(id) ON DELETE CASCADE,
-    wallet_id       UUID REFERENCES wallets(id) ON DELETE CASCADE,
-    name            VARCHAR(100) NOT NULL,
+    user_id         UUID           NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    category_id     UUID           REFERENCES categories(id) ON DELETE CASCADE,
+    account_id      UUID           REFERENCES accounts(id) ON DELETE CASCADE,
+    wallet_id       UUID           REFERENCES wallets(id) ON DELETE CASCADE,
+    name            VARCHAR(100)   NOT NULL,
     amount          DECIMAL(15, 2) NOT NULL CHECK (amount > 0),
-    period          VARCHAR(20) NOT NULL CHECK (period IN ('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY')),
-    start_date      DATE NOT NULL,
+    period          VARCHAR(20)    NOT NULL CHECK (period IN ('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY')),
+    start_date      DATE           NOT NULL,
     end_date        DATE,
-    is_active       BOOLEAN NOT NULL DEFAULT true,
-    created_at      TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at      TIMESTAMP NOT NULL DEFAULT NOW(),
-    
-    -- Budget must be for either category or wallet, not both
-    CONSTRAINT chk_budget_scope CHECK (
-        (category_id IS NOT NULL AND wallet_id IS NULL) OR
-        (category_id IS NULL AND wallet_id IS NOT NULL)
-    )
+    is_active       BOOLEAN        NOT NULL DEFAULT true,
+    created_at      TIMESTAMP      NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMP      NOT NULL DEFAULT NOW()
+);
+```
+
+---
+
+### 7. Contacts Table
+
+**User's address book for the debt/credit ledger.**
+
+```sql
+CREATE TABLE contacts (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id         UUID         NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name            VARCHAR(150) NOT NULL,
+    email           VARCHAR(255),
+    phone           VARCHAR(20),
+    notes           TEXT,
+    linked_user_id  UUID         REFERENCES users(id) ON DELETE SET NULL,
+    created_at      TIMESTAMP    NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMP    NOT NULL DEFAULT NOW()
 );
 
--- Indexes
-CREATE INDEX idx_budgets_user_id ON budgets(user_id);
-CREATE INDEX idx_budgets_category_id ON budgets(category_id);
-CREATE INDEX idx_budgets_wallet_id ON budgets(wallet_id);
-CREATE INDEX idx_budgets_active ON budgets(is_active) WHERE is_active = true;
+CREATE UNIQUE INDEX idx_contacts_user_email
+    ON contacts(user_id, email) WHERE email IS NOT NULL;
 ```
 
-**Java Entity:**
+**Key field:** `linked_user_id` — if the contact is also a SkyWallet user, this enables two-sided debt visibility.
 
-```java
-@Entity
-@Table(name = "budgets")
-public class Budget {
-    
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
-    
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
-    private User user;
-    
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "category_id")
-    private Category category;
-    
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "wallet_id")
-    private Wallet wallet;
-    
-    @Column(nullable = false)
-    private String name;
-    
-    @Column(nullable = false, precision = 15, scale = 2)
-    private BigDecimal amount;
-    
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private BudgetPeriod period;
-    
-    @Column(name = "start_date", nullable = false)
-    private LocalDate startDate;
-    
-    @Column(name = "end_date")
-    private LocalDate endDate;
-    
-    @Column(name = "is_active", nullable = false)
-    private Boolean isActive = true;
-    
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private LocalDateTime createdAt;
-    
-    @Column(name = "updated_at", nullable = false)
-    private LocalDateTime updatedAt;
-    
-    @PrePersist
-    protected void onCreate() {
-        createdAt = LocalDateTime.now();
-        updatedAt = LocalDateTime.now();
-    }
-    
-    @PreUpdate
-    protected void onUpdate() {
-        updatedAt = LocalDateTime.now();
-    }
-}
+---
+
+### 8. Ledger Entries Table
+
+**The debt/credit logbook — tracks money owed to/from contacts.**
+
+```sql
+CREATE TABLE ledger_entries (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id           UUID           NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    contact_id        UUID           NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+    type              VARCHAR(10)    NOT NULL CHECK (type IN ('DEBT', 'CREDIT')),
+    amount            DECIMAL(15, 2) NOT NULL CHECK (amount > 0),
+    currency          VARCHAR(3)     NOT NULL DEFAULT 'USD',
+    description       VARCHAR(255),
+    due_date          DATE,
+    is_settled        BOOLEAN        NOT NULL DEFAULT false,
+    settled_at        TIMESTAMP,
+    group_expense_id  UUID REFERENCES group_expenses(id) ON DELETE SET NULL,
+    created_at        TIMESTAMP      NOT NULL DEFAULT NOW(),
+    updated_at        TIMESTAMP      NOT NULL DEFAULT NOW()
+);
+```
+
+**Semantics:**
+- `DEBT` = I owe them (money to be given)
+- `CREDIT` = They owe me (money to be received)
+- Net balance with a contact = `SUM(credits) - SUM(debts)` where `is_settled = false`
+
+---
+
+### 9. Friend Groups Table
+
+**Splitwise-style groups for shared expense management.**
+
+```sql
+CREATE TABLE friend_groups (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name            VARCHAR(100) NOT NULL,
+    description     VARCHAR(255),
+    icon            VARCHAR(50),
+    color           VARCHAR(7),
+    created_by      UUID         NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    currency        VARCHAR(3)   NOT NULL DEFAULT 'USD',
+    created_at      TIMESTAMP    NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMP    NOT NULL DEFAULT NOW()
+);
 ```
 
 ---
 
-## 🎯 Enumerations (Simplified)
+### 10. Friend Group Members Table
 
-```java
-public enum TransactionType {
-    INCOME,
-    EXPENSE,
-    TRANSFER
-}
+**Links users or external contacts to groups.**
 
-public enum BudgetPeriod {
-    DAILY,
-    WEEKLY,
-    MONTHLY,
-    YEARLY
-}
+```sql
+CREATE TABLE friend_group_members (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    group_id        UUID         NOT NULL REFERENCES friend_groups(id) ON DELETE CASCADE,
+    user_id         UUID         REFERENCES users(id) ON DELETE CASCADE,
+    contact_id      UUID         REFERENCES contacts(id) ON DELETE CASCADE,
+    role            VARCHAR(20)  NOT NULL DEFAULT 'MEMBER'
+                    CHECK (role IN ('ADMIN', 'MEMBER')),
+    joined_at       TIMESTAMP    NOT NULL DEFAULT NOW(),
+
+    -- XOR: must be either user OR contact, not both
+    CONSTRAINT chk_member_identity CHECK (
+        (user_id IS NOT NULL AND contact_id IS NULL) OR
+        (user_id IS NULL AND contact_id IS NOT NULL)
+    )
+);
 ```
 
 ---
 
-## 🔧 Database Triggers (Optional)
+### 11. Group Expenses Table
 
-### Auto-update Wallet Balance
+**A shared expense within a friend group.**
+
+```sql
+CREATE TABLE group_expenses (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    group_id          UUID           NOT NULL REFERENCES friend_groups(id) ON DELETE CASCADE,
+    paid_by_member_id UUID           NOT NULL REFERENCES friend_group_members(id) ON DELETE CASCADE,
+    description       VARCHAR(255)   NOT NULL,
+    total_amount      DECIMAL(15, 2) NOT NULL CHECK (total_amount > 0),
+    currency          VARCHAR(3)     NOT NULL DEFAULT 'USD',
+    split_strategy    VARCHAR(20)    NOT NULL DEFAULT 'EQUAL'
+                      CHECK (split_strategy IN ('EQUAL', 'EXACT', 'PERCENTAGE')),
+    expense_date      TIMESTAMP      NOT NULL DEFAULT NOW(),
+    created_at        TIMESTAMP      NOT NULL DEFAULT NOW(),
+    updated_at        TIMESTAMP      NOT NULL DEFAULT NOW()
+);
+```
+
+**Split strategies:**
+- `EQUAL` — Divide total equally among all members
+- `EXACT` — Each member owes a specific amount
+- `PERCENTAGE` — Each member owes a % of the total
+
+---
+
+### 12. Expense Splits Table
+
+**Each member's share of a group expense.**
+
+```sql
+CREATE TABLE expense_splits (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    group_expense_id  UUID           NOT NULL REFERENCES group_expenses(id) ON DELETE CASCADE,
+    member_id         UUID           NOT NULL REFERENCES friend_group_members(id) ON DELETE CASCADE,
+    owed_amount       DECIMAL(15, 2) NOT NULL CHECK (owed_amount >= 0),
+    is_settled        BOOLEAN        NOT NULL DEFAULT false,
+    settled_at        TIMESTAMP,
+    created_at        TIMESTAMP      NOT NULL DEFAULT NOW()
+);
+```
+
+---
+
+## 🎯 Enumerations
+
+```java
+public enum TransactionType { INCOME, EXPENSE, TRANSFER }
+public enum BudgetPeriod { DAILY, WEEKLY, MONTHLY, YEARLY }
+public enum AllocationMode { HARD, SOFT }
+public enum LedgerEntryType { DEBT, CREDIT }
+public enum SplitStrategy { EQUAL, EXACT, PERCENTAGE }
+public enum GroupMemberRole { ADMIN, MEMBER }
+```
+
+---
+
+## 🔧 Database Triggers
+
+### Partition-Aware Wallet Balance Trigger
+
+The trigger automatically updates wallet partition balances on transaction insert/delete. When `allocation_mode = 'HARD'`, it blocks expenses that would cause the balance to go below zero.
 
 ```sql
 CREATE OR REPLACE FUNCTION update_wallet_balance()
@@ -511,36 +495,31 @@ RETURNS TRIGGER AS $$
 BEGIN
     IF TG_OP = 'INSERT' THEN
         IF NEW.type = 'INCOME' THEN
-            UPDATE wallets 
-            SET balance = balance + NEW.amount,
-                updated_at = NOW()
+            UPDATE wallets SET balance = balance + NEW.amount, updated_at = NOW()
             WHERE id = NEW.wallet_id;
         ELSIF NEW.type = 'EXPENSE' THEN
-            UPDATE wallets 
-            SET balance = balance - NEW.amount,
-                updated_at = NOW()
+            -- Enforce HARD allocation limit
+            DECLARE wallet_record RECORD;
+            BEGIN
+                SELECT allocation_mode, allocated_amount, balance
+                INTO wallet_record FROM wallets WHERE id = NEW.wallet_id;
+
+                IF wallet_record.allocation_mode = 'HARD'
+                   AND wallet_record.allocated_amount > 0
+                   AND (wallet_record.balance - NEW.amount) < 0 THEN
+                    RAISE EXCEPTION 'Transaction exceeds partition allocation (HARD limit)';
+                END IF;
+            END;
+            UPDATE wallets SET balance = balance - NEW.amount, updated_at = NOW()
             WHERE id = NEW.wallet_id;
         END IF;
     ELSIF TG_OP = 'DELETE' THEN
-        IF OLD.type = 'INCOME' THEN
-            UPDATE wallets 
-            SET balance = balance - OLD.amount,
-                updated_at = NOW()
-            WHERE id = OLD.wallet_id;
-        ELSIF OLD.type = 'EXPENSE' THEN
-            UPDATE wallets 
-            SET balance = balance + OLD.amount,
-                updated_at = NOW()
-            WHERE id = OLD.wallet_id;
-        END IF;
+        -- Reverse the balance change
+        ...
     END IF;
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
-
-CREATE TRIGGER trg_update_wallet_balance
-    AFTER INSERT OR DELETE ON transactions
-    FOR EACH ROW EXECUTE FUNCTION update_wallet_balance();
 ```
 
 ---
@@ -577,175 +556,127 @@ INSERT INTO categories (name, type, icon, color, is_system) VALUES
 ```
 src/main/resources/db/migration/
 ├── V1__Create_Users_Table.sql
-├── V2__Create_Wallets_Table.sql
-├── V3__Create_Categories_Table.sql
-├── V4__Create_Transactions_Table.sql
-├── V5__Create_Budgets_Table.sql
-├── V6__Add_Triggers.sql
-└── V7__Insert_System_Categories.sql
-```
-
-**Example Migration - V1__Create_Users_Table.sql:**
-
-```sql
-CREATE TABLE users (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    email           VARCHAR(255) NOT NULL UNIQUE,
-    password_hash   VARCHAR(255) NOT NULL,
-    first_name      VARCHAR(100) NOT NULL,
-    last_name       VARCHAR(100),
-    currency        VARCHAR(3) NOT NULL DEFAULT 'USD',
-    created_at      TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at      TIMESTAMP NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX idx_users_email ON users(email);
+├── V2__Create_Accounts_Table.sql
+├── V3__Create_Wallets_Table.sql            (partitions)
+├── V4__Create_Categories_Table.sql
+├── V5__Create_Transactions_Table.sql       (+account_id)
+├── V6__Create_Budgets_Table.sql            (+account_id)
+├── V7__Create_Contacts_Table.sql
+├── V8__Create_Ledger_Entries_Table.sql
+├── V9__Create_Friend_Groups_Table.sql
+├── V10__Create_Friend_Group_Members_Table.sql
+├── V11__Create_Group_Expenses_Table.sql
+├── V12__Create_Expense_Splits_And_FKs.sql
+├── V13__Add_Triggers.sql
+└── V14__Insert_System_Categories.sql
 ```
 
 ---
 
 ## 🧪 Sample Queries
 
-### Get User's Total Balance
+### Get Account Balance (computed from partitions)
 
 ```sql
-SELECT 
-    u.email,
-    SUM(w.balance) as total_balance,
-    u.currency
-FROM users u
-LEFT JOIN wallets w ON w.user_id = u.id
-WHERE u.id = ?
-GROUP BY u.id, u.email, u.currency;
+SELECT
+    a.name AS account_name,
+    SUM(w.balance) AS total_balance,
+    a.currency
+FROM accounts a
+LEFT JOIN wallets w ON w.account_id = a.id
+WHERE a.user_id = ?
+GROUP BY a.id, a.name, a.currency;
 ```
 
-### Get Monthly Spending by Category
+### Get Partition Utilization
 
 ```sql
-SELECT 
-    c.name as category,
-    SUM(t.amount) as total_spent,
-    COUNT(t.id) as transaction_count
-FROM transactions t
-JOIN categories c ON c.id = t.category_id
-WHERE t.user_id = ?
-  AND t.type = 'EXPENSE'
-  AND t.transaction_date >= date_trunc('month', CURRENT_DATE)
-  AND t.transaction_date < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'
+SELECT
+    w.name AS partition_name,
+    w.balance,
+    w.allocated_amount,
+    w.allocation_mode,
+    CASE WHEN w.allocated_amount > 0
+         THEN ROUND((w.balance / w.allocated_amount) * 100, 2)
+         ELSE NULL END AS utilization_pct
+FROM wallets w
+WHERE w.account_id = ?
+ORDER BY w.name;
+```
+
+### Net Balance With All Contacts (Ledger Summary)
+
+```sql
+SELECT
+    c.name AS contact_name,
+    SUM(CASE WHEN le.type = 'CREDIT' THEN le.amount ELSE 0 END) AS they_owe_me,
+    SUM(CASE WHEN le.type = 'DEBT' THEN le.amount ELSE 0 END) AS i_owe_them,
+    SUM(CASE WHEN le.type = 'CREDIT' THEN le.amount ELSE -le.amount END) AS net_balance
+FROM ledger_entries le
+JOIN contacts c ON c.id = le.contact_id
+WHERE le.user_id = ? AND le.is_settled = false
 GROUP BY c.id, c.name
-ORDER BY total_spent DESC;
+ORDER BY net_balance DESC;
 ```
 
-### Check Budget Status
+### Group Expense Settlement Summary
 
 ```sql
-SELECT 
-    b.name,
-    b.amount as budget_amount,
-    COALESCE(SUM(t.amount), 0) as spent_amount,
-    b.amount - COALESCE(SUM(t.amount), 0) as remaining,
-    ROUND((COALESCE(SUM(t.amount), 0) / b.amount) * 100, 2) as usage_percentage
-FROM budgets b
-LEFT JOIN transactions t ON 
-    t.category_id = b.category_id
-    AND t.type = 'EXPENSE'
-    AND t.transaction_date >= b.start_date
-    AND (b.end_date IS NULL OR t.transaction_date <= b.end_date)
-WHERE b.user_id = ?
-  AND b.is_active = true
-GROUP BY b.id, b.name, b.amount;
+SELECT
+    fgm.id AS member_id,
+    COALESCE(u.first_name, c.name) AS member_name,
+    SUM(es.owed_amount) FILTER (WHERE es.is_settled = false) AS total_unsettled
+FROM friend_group_members fgm
+LEFT JOIN users u ON u.id = fgm.user_id
+LEFT JOIN contacts c ON c.id = fgm.contact_id
+LEFT JOIN expense_splits es ON es.member_id = fgm.id
+WHERE fgm.group_id = ?
+GROUP BY fgm.id, u.first_name, c.name;
 ```
 
 ---
 
-## 🚀 What We Simplified
+## 💡 Key Concepts
 
-### Removed from Original Design
+### Account Partitions (Disk Partition Analogy)
 
-1. ❌ Soft deletes (`deleted_at`)
-2. ❌ User sessions table
-3. ❌ Notification preferences
-4. ❌ Wallet members (shared wallets)
-5. ❌ Transaction tags
-6. ❌ Recurring transactions table
-7. ❌ Receipts table
-8. ❌ Notifications table
-9. ❌ Complex wallet types
-10. ❌ Transaction status (always completed)
-11. ❌ Exchange rates
-12. ❌ Location tracking
-13. ❌ Reference numbers
+```
+┌──────────────────────────── Account: "Personal" ─────────────────────────────┐
+│  Total Balance: ₹50,000 (computed)                                           │
+│                                                                              │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐    │
+│  │  🏠 Rent     │  │  🍔 Food    │  │  💰 Savings  │  │  🎮 Fun     │    │
+│  │  ₹20,000     │  │  ₹12,000    │  │  ₹10,000     │  │  ₹8,000     │    │
+│  │  HARD limit  │  │  SOFT limit │  │  HARD limit  │  │  SOFT limit │    │
+│  └──────────────┘  └──────────────┘  └──────────────┘  └──────────────┘    │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
 
-### Kept for Flexibility
+### Debt/Credit Ledger Flow
 
-✅ User profiles
-✅ Multiple wallets
-✅ Transaction categorization (with hierarchy)
-✅ Budget tracking
-✅ Basic timestamps
-✅ Transaction types (income, expense, transfer)
+```
+User A adds expense → Creates ledger entries:
+  - Contact "Bob": CREDIT ₹200 (Bob owes me)
+  - Contact "Alice": CREDIT ₹200 (Alice owes me)
 
----
-
-## 🎯 When to Add Complexity
-
-Add these features **only when needed**:
-
-| Feature                | When to Add                                      |
-|------------------------|--------------------------------------------------|
-| Soft Deletes           | When users need to restore deleted data          |
-| Tags                   | When categories aren't flexible enough           |
-| Shared Wallets         | When multiple users need same wallet             |
-| Recurring Transactions | When automation is essential                     |
-| Receipts               | When expense documentation is required           |
-| Notifications          | When real-time alerts are needed                 |
-| Sessions               | When you need multi-device tracking              |
-| Transaction Status     | When you have pending/scheduled transactions     |
-| Location Tracking      | When GPS-based insights are valuable             |
-| Audit Logs             | When compliance or debugging history is required |
-
----
-
-## 📊 Quick Setup Commands
-
-```sql
--- Create database
-CREATE DATABASE skywallet_db;
-
--- Create user
-CREATE USER skywallet_user WITH PASSWORD 'your_password';
-
--- Grant permissions
-GRANT ALL PRIVILEGES ON DATABASE skywallet_db TO skywallet_user;
-
--- Connect to database
-\c skywallet_db
-
--- Run migrations (handled by Flyway in Spring Boot)
+Bob settles → Mark ledger entry as settled
+Alice partially settles → Create new DEBT entry for remainder
 ```
 
 ---
 
 ## 🎓 Learning Path
 
-1. ✅ **Start here** - Implement these 5 core tables
-2. ✅ Build CRUD operations for each entity
+1. ✅ **Start here** — Implement 6 core financial tables + 6 ledger tables
+2. ✅ Build CRUD operations for accounts and wallet partitions
 3. ✅ Implement basic authentication
-4. ✅ Create transaction and budget APIs
-5. ✅ Add validation and error handling
-6. ✅ Write unit and integration tests
-7. ⏭️ **Then expand** - Add features from "When to Add Complexity"
+4. ✅ Create transaction APIs (now partition-aware)
+5. ✅ Add budget APIs (now account-scoped)
+6. ✅ Implement contact management
+7. ✅ Build ledger entry CRUD
+8. ⏭️ **Then expand** — Friend groups, group expenses, expense splitting
+9. ⏭️ **Advanced** — Net settlement calculation, group balance optimization
 
 ---
 
-## 💡 Key Principles
-
-1. **Start Simple** - Get core functionality working first
-2. **Add Incrementally** - Add complexity based on real needs
-3. **Test Often** - Verify each addition works correctly
-4. **Document Changes** - Keep track of schema evolution
-5. **Performance Later** - Optimize after it works
-
----
-
-**Remember:** This design gives you everything needed for a functional expense tracker while remaining simple enough to understand and modify quickly. Add complexity only when you hit real limitations!
+**Remember:** The partition system models how people actually think about money. The ledger module solves the universal problem of tracking "who owes whom." Together, they make SkyWallet uniquely powerful.

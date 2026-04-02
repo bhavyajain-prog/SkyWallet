@@ -12,10 +12,11 @@ SkyWallet is designed as a comprehensive personal finance management system. Thi
 **Timeline:** Weeks 1-2
 
 - [x] Project setup with Spring Boot 4.1
-- [x] Database schema design
+- [x] Database schema design (v2 — accounts, partitions, ledger)
 - [x] Documentation framework
-- [ ] Database migration setup (Flyway)
-- [ ] Base entity classes
+- [x] Database migration setup (Flyway — 14 migrations)
+- [x] Entity classes (12 entities, 6 enums)
+- [x] Repository interfaces (12 repositories)
 - [ ] Exception handling framework
 - [ ] API response wrappers
 
@@ -50,30 +51,41 @@ SkyWallet is designed as a comprehensive personal finance management system. Thi
 - [ ] Reset password endpoint
 - [ ] Email notification service
 
-### Phase 3: Wallet Management
+### Phase 3: Account & Wallet Partition Management
 
-**Status:** Not Started  
-**Timeline:** Weeks 5-6
+**Status:** Schema Complete ✅ | API Not Started  
+**Timeline:** Weeks 5-7
 
-#### 3.1 Basic Wallet Operations
+#### 3.1 Account Operations
 
-- [ ] Create wallet
-- [ ] List user wallets
-- [ ] Get wallet details
-- [ ] Update wallet
-- [ ] Delete wallet (soft delete)
-- [ ] Set default wallet
+- [x] Account entity & migration
+- [ ] Create account
+- [ ] List user accounts
+- [ ] Get account details (with computed balance from partitions)
+- [ ] Update account
+- [ ] Delete account
+- [ ] Set default account
 
-#### 3.2 Wallet Types & Features
+#### 3.2 Wallet Partition Operations
 
-- [ ] Personal wallets
-- [ ] Shared wallets
-- [ ] Savings wallets
-- [ ] Business wallets
-- [ ] Wallet icons and colors
-- [ ] Multi-currency support
+- [x] Wallet entity refactored as partition (with account_id, allocated_amount, allocation_mode)
+- [ ] Create partition within account
+- [ ] List partitions for account
+- [ ] Get partition details (balance, allocation, utilization %)
+- [ ] Update partition (name, allocation, mode)
+- [ ] Delete partition
+- [ ] Set default partition per account
+- [ ] Inter-partition transfers (within same account)
 
-#### 3.3 Shared Wallet Collaboration
+#### 3.3 Allocation Management
+
+- [x] AllocationMode enum (HARD, SOFT)
+- [x] HARD limit enforcement in DB trigger
+- [ ] API to change allocation mode per partition
+- [ ] API to resize partition allocations
+- [ ] Validation: total allocations ≤ account balance
+
+#### 3.4 Shared Wallet Collaboration (Future)
 
 - [ ] Add wallet members
 - [ ] Member permissions (viewer, editor, admin)
@@ -259,6 +271,75 @@ SkyWallet is designed as a comprehensive personal finance management system. Thi
 - [ ] Goal progress tracking
 - [ ] Goal milestones
 - [ ] Goal achievement notifications
+
+### Phase 11: Debt/Credit Ledger 🆕
+
+**Status:** Schema Complete ✅ | API Not Started  
+**Timeline:** Weeks 23-25
+
+#### 11.1 Contact Management
+
+- [x] Contact entity & migration
+- [x] Contact-to-user linking (linked_user_id)
+- [ ] Create contact
+- [ ] List contacts
+- [ ] Search contacts
+- [ ] Update contact
+- [ ] Delete contact
+- [ ] Auto-link when contact email matches a SkyWallet user
+
+#### 11.2 Ledger Entry Management
+
+- [x] LedgerEntry entity & migration (DEBT/CREDIT types)
+- [ ] Create debt entry ("I owe them")
+- [ ] Create credit entry ("They owe me")
+- [ ] List all entries per contact
+- [ ] List all unsettled entries
+- [ ] Settle an entry (mark paid)
+- [ ] Partial settlement
+- [ ] Net balance calculation per contact
+- [ ] Total debts/credits dashboard
+
+#### 11.3 Settlement Features
+
+- [ ] Settle up with a contact (mark all entries settled)
+- [ ] Settlement history
+- [ ] Due date reminders
+- [ ] Overdue alerts
+
+### Phase 12: Friend Groups & Expense Splitting 🆕
+
+**Status:** Schema Complete ✅ | API Not Started  
+**Timeline:** Weeks 26-28
+
+#### 12.1 Group Management
+
+- [x] FriendGroup entity & migration
+- [x] FriendGroupMember entity with XOR constraint (user OR contact)
+- [ ] Create group
+- [ ] Add members (users or contacts)
+- [ ] Remove members
+- [ ] List user's groups
+- [ ] Group admin management
+
+#### 12.2 Group Expenses
+
+- [x] GroupExpense entity & migration
+- [x] ExpenseSplit entity & migration
+- [x] Split strategies: EQUAL, EXACT, PERCENTAGE
+- [ ] Add group expense
+- [ ] Auto-calculate equal splits
+- [ ] Custom splits (exact amounts / percentages)
+- [ ] Mark individual splits as settled
+- [ ] Group expense history
+
+#### 12.3 Settlement & Simplification
+
+- [ ] Net settlement calculation across group
+- [ ] Debt simplification algorithm (minimize transactions)
+- [ ] "Settle up" per member
+- [ ] Auto-create ledger entries from group expenses
+- [ ] Group balance summary
 
 ## 📊 Feature Details
 

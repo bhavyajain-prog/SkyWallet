@@ -1,6 +1,7 @@
 package com.nerfex.skywallet.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.nerfex.skywallet.model.enums.AllocationMode;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -25,21 +26,57 @@ public class Wallet {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    /**
+     * Denormalized user reference for fast queries.
+     * Canonical ownership goes through account.user.
+     */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     @JsonIgnore
     private User user;
 
+    /**
+     * The account (container) this wallet partition belongs to.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "account_id", nullable = false)
+    @JsonIgnore
+    private Account account;
+
     @Column(nullable = false, length = 100)
     private String name;
+
+    @Column(length = 255)
+    private String description;
 
     @Column(nullable = false, precision = 15, scale = 2)
     @Builder.Default
     private BigDecimal balance = BigDecimal.ZERO;
 
+    /**
+     * How much of the parent account's total is earmarked for this partition.
+     */
+    @Column(name = "allocated_amount", nullable = false, precision = 15, scale = 2)
+    @Builder.Default
+    private BigDecimal allocatedAmount = BigDecimal.ZERO;
+
+    /**
+     * Whether the allocation limit is enforced (HARD) or advisory (SOFT).
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "allocation_mode", nullable = false, length = 10)
+    @Builder.Default
+    private AllocationMode allocationMode = AllocationMode.HARD;
+
     @Column(nullable = false, length = 3)
     @Builder.Default
     private String currency = "USD";
+
+    @Column(length = 50)
+    private String icon;
+
+    @Column(length = 7)
+    private String color;
 
     @Column(name = "is_default", nullable = false)
     @Builder.Default

@@ -75,7 +75,7 @@ SkyWallet follows a **Layered Architecture** pattern built on Spring Boot, promo
 ## 📦 Package Structure
 
 ```
-com.skywallet
+com.nerfex.skywallet
 │
 ├── SkyWalletApplication.java           # Main application entry point
 │
@@ -90,125 +90,126 @@ com.skywallet
 ├── controller/                         # REST API endpoints
 │   ├── AuthController.java            # /api/v1/auth/*
 │   ├── UserController.java            # /api/v1/users/*
-│   ├── WalletController.java          # /api/v1/wallets/*
+│   ├── AccountController.java         # /api/v1/accounts/*
+│   ├── WalletController.java          # /api/v1/accounts/{id}/wallets/*
 │   ├── TransactionController.java     # /api/v1/transactions/*
 │   ├── CategoryController.java        # /api/v1/categories/*
 │   ├── BudgetController.java          # /api/v1/budgets/*
+│   ├── ContactController.java         # /api/v1/contacts/*
+│   ├── LedgerController.java          # /api/v1/ledger/*
+│   ├── FriendGroupController.java     # /api/v1/groups/*
 │   ├── AnalyticsController.java       # /api/v1/analytics/*
-│   ├── NotificationController.java    # /api/v1/notifications/*
-│   └── ReceiptController.java         # /api/v1/receipts/*
+│   └── NotificationController.java    # /api/v1/notifications/*
 │
 ├── service/                            # Business logic
 │   ├── AuthService.java               # Authentication logic
-│   ├── UserService.java               # User management
-│   ├── WalletService.java             # Wallet operations
+│   ├── UserService.java               # User + account provisioning
+│   ├── AccountService.java            # Account CRUD
+│   ├── WalletService.java             # Wallet partition operations
 │   ├── TransactionService.java        # Transaction processing
 │   ├── CategoryService.java           # Category management
 │   ├── BudgetService.java             # Budget tracking
-│   ├── RecurringTransactionService.java
+│   ├── ContactService.java            # Contact management
+│   ├── LedgerService.java             # Debt/credit ledger logic
+│   ├── FriendGroupService.java        # Group + member management
+│   ├── GroupExpenseService.java        # Expense splitting logic
 │   ├── AnalyticsService.java          # Reports and insights
-│   ├── NotificationService.java       # Notification dispatch
-│   └── ReceiptService.java            # Receipt & OCR handling
+│   └── NotificationService.java       # Notification dispatch
 │
 ├── repository/                         # Data access layer
-│   ├── UserRepository.java            # extends JpaRepository<User, UUID>
+│   ├── UserRepository.java
+│   ├── AccountRepository.java         # + computed balance query
 │   ├── WalletRepository.java
 │   ├── TransactionRepository.java
 │   ├── CategoryRepository.java
 │   ├── BudgetRepository.java
-│   ├── TagRepository.java
-│   ├── NotificationRepository.java
-│   └── ReceiptRepository.java
+│   ├── ContactRepository.java
+│   ├── LedgerEntryRepository.java     # + net balance, total debts/credits
+│   ├── FriendGroupRepository.java     # + find groups by member
+│   ├── FriendGroupMemberRepository.java
+│   ├── GroupExpenseRepository.java
+│   └── ExpenseSplitRepository.java
 │
-├── model/                              # Entity models
-│   ├── entity/                        # JPA entities
-│   │   ├── BaseEntity.java           # Base class with id, timestamps
-│   │   ├── SoftDeletableEntity.java  # Adds deletedAt
-│   │   ├── User.java
-│   │   ├── UserSession.java
-│   │   ├── Wallet.java
-│   │   ├── WalletMember.java
-│   │   ├── Transaction.java
-│   │   ├── RecurringTransaction.java
-│   │   ├── Category.java
-│   │   ├── Tag.java
-│   │   ├── Budget.java
-│   │   ├── Receipt.java
-│   │   ├── Notification.java
-│   │   └── NotificationPreference.java
+├── model/                              # Entity models (JPA entities)
+│   ├── User.java
+│   ├── Account.java                   # NEW — financial container
+│   ├── Wallet.java                    # Refactored — partition of account
+│   ├── Transaction.java               # + account_id denormalized
+│   ├── Category.java
+│   ├── Budget.java                    # + account_id scope
+│   ├── Contact.java                   # NEW — address book
+│   ├── LedgerEntry.java               # NEW — debt/credit record
+│   ├── FriendGroup.java               # NEW — Splitwise-style group
+│   ├── FriendGroupMember.java         # NEW — group membership
+│   ├── GroupExpense.java              # NEW — shared expense
+│   ├── ExpenseSplit.java              # NEW — per-member share
 │   │
 │   └── enums/                         # Enum types
-│       ├── UserRole.java             # USER, ADMIN, SUPER_ADMIN
-│       ├── UserStatus.java           # ACTIVE, INACTIVE, etc.
-│       ├── WalletType.java           # PERSONAL, SHARED, etc.
-│       ├── TransactionType.java      # INCOME, EXPENSE, TRANSFER
-│       ├── TransactionStatus.java    # PENDING, COMPLETED, etc.
-│       ├── RecurrenceFrequency.java  # DAILY, WEEKLY, MONTHLY, etc.
-│       ├── BudgetPeriod.java         # DAILY, WEEKLY, MONTHLY, etc.
-│       ├── NotificationType.java     # ALERT, REMINDER, INFO, etc.
-│       └── NotificationStatus.java   # UNREAD, READ, ARCHIVED
+│       ├── TransactionType.java       # INCOME, EXPENSE, TRANSFER
+│       ├── BudgetPeriod.java          # DAILY, WEEKLY, MONTHLY, YEARLY
+│       ├── AllocationMode.java        # HARD, SOFT (NEW)
+│       ├── LedgerEntryType.java       # DEBT, CREDIT (NEW)
+│       ├── SplitStrategy.java         # EQUAL, EXACT, PERCENTAGE (NEW)
+│       └── GroupMemberRole.java       # ADMIN, MEMBER (NEW)
 │
 ├── dto/                                # Data Transfer Objects
 │   ├── request/                       # Request DTOs
 │   │   ├── auth/
-│   │   │   ├── LoginRequest.java
-│   │   │   ├── RegisterRequest.java
-│   │   │   └── RefreshTokenRequest.java
 │   │   ├── user/
-│   │   │   ├── CreateUserRequest.java
-│   │   │   └── UpdateUserRequest.java
+│   │   ├── account/                   # NEW
 │   │   ├── wallet/
-│   │   │   ├── CreateWalletRequest.java
-│   │   │   └── UpdateWalletRequest.java
 │   │   ├── transaction/
-│   │   │   ├── CreateTransactionRequest.java
-│   │   │   └── UpdateTransactionRequest.java
-│   │   └── budget/
-│   │       ├── CreateBudgetRequest.java
-│   │       └── UpdateBudgetRequest.java
+│   │   ├── budget/
+│   │   ├── contact/                   # NEW
+│   │   ├── ledger/                    # NEW
+│   │   └── group/                     # NEW
 │   │
-│   └── response/                      # Response DTOs
-│       ├── ApiResponse.java          # Generic wrapper
-│       ├── ErrorResponse.java        # Error format
-│       ├── PageResponse.java         # Paginated data
-│       ├── AuthResponse.java         # JWT tokens
+│   └── response/
+│       ├── ApiResponse.java
+│       ├── ErrorResponse.java
+│       ├── PageResponse.java
+│       ├── AuthResponse.java
 │       ├── UserResponse.java
+│       ├── AccountResponse.java       # NEW
 │       ├── WalletResponse.java
 │       ├── TransactionResponse.java
 │       ├── BudgetResponse.java
+│       ├── ContactResponse.java       # NEW
+│       ├── LedgerResponse.java        # NEW
+│       ├── GroupResponse.java         # NEW
 │       └── AnalyticsResponse.java
 │
 ├── security/                           # Security components
-│   ├── JwtTokenProvider.java         # JWT generation & validation
-│   ├── JwtAuthenticationFilter.java  # Filter for JWT validation
-│   ├── CustomUserDetailsService.java # Load user for authentication
-│   ├── SecurityUtils.java            # Security helper methods
-│   └── PasswordEncoder.java          # Password hashing
+│   ├── JwtTokenProvider.java
+│   ├── JwtAuthenticationFilter.java
+│   ├── CustomUserDetailsService.java
+│   ├── SecurityUtils.java
+│   └── PasswordEncoder.java
 │
 ├── exception/                          # Exception handling
-│   ├── GlobalExceptionHandler.java   # @ControllerAdvice
+│   ├── GlobalExceptionHandler.java
 │   ├── ResourceNotFoundException.java
 │   ├── UnauthorizedException.java
 │   ├── BadRequestException.java
 │   ├── ConflictException.java
-│   └── InsufficientFundsException.java
-│
-├── validation/                         # Custom validators
-│   ├── ValidCurrency.java            # Currency code validator
-│   ├── ValidTransactionType.java     # Transaction type validator
-│   └── ValidDateRange.java           # Date range validator
+│   ├── InsufficientFundsException.java
+│   └── AllocationExceededException.java  # NEW — partition limit hit
 │
 ├── mapper/                             # Object mapping
-│   ├── UserMapper.java               # Entity <-> DTO
+│   ├── UserMapper.java
+│   ├── AccountMapper.java             # NEW
 │   ├── WalletMapper.java
 │   ├── TransactionMapper.java
-│   └── BudgetMapper.java
+│   ├── BudgetMapper.java
+│   ├── ContactMapper.java             # NEW
+│   ├── LedgerMapper.java              # NEW
+│   └── GroupMapper.java               # NEW
 │
 └── util/                               # Utility classes
-    ├── DateUtils.java                # Date manipulation
-    ├── CurrencyUtils.java            # Currency operations
-    ├── CalculationUtils.java         # Financial calculations
-    └── ValidationUtils.java          # Common validations
+    ├── DateUtils.java
+    ├── CurrencyUtils.java
+    ├── CalculationUtils.java
+    └── ValidationUtils.java
 ```
 
 ## 🔄 Request Flow
@@ -300,33 +301,39 @@ Role-Based Access:
 ### Entity Relationships Diagram (Textual)
 
 ```
-User (1) ──────────── (*) Wallet
-  │                         │
-  │                         │
-  ├─── (*) Category         ├─── (*) Transaction
-  │                         │
-  ├─── (*) Tag              ├─── (*) Budget
-  │                         │
-  ├─── (*) UserSession      └─── (*) WalletMember
-  │
-  ├─── (*) Notification
-  │
-  ├─── (1) NotificationPreference
-  │
-  └─── (*) Receipt
+── Financial Core ──
 
-Transaction (*) ────── (*) Tag (Many-to-Many)
-Transaction (1) ────── (1) Receipt (Optional)
-Transaction (*) ────── (1) Category
-Transaction (*) ────── (1) Wallet
-
-Budget (*) ────── (1) Category (Optional)
-Budget (*) ────── (1) Wallet (Optional)
-Budget (*) ────── (1) User
-
-RecurringTransaction (*) ────── (1) User
-RecurringTransaction (*) ────── (1) Wallet
-RecurringTransaction (*) ────── (1) Category (Optional)
+User (1) ──────────── (*) Account
+  │                         │
+  │                         ├─── (*) Wallet (partition)
+  │                         │         │
+  │                         │         ├─── (*) Transaction
+  │                         │         └─── (*) Budget
+  │                         │
+  │                         └─── (*) Budget (account-scoped)
+  │
+  ├─── (*) Category ──────── (*) Transaction
+  ├─── (*) Wallet (denormalized user_id)
+  │
+  │
+── Debt/Credit Ledger ──
+  │
+  ├─── (*) Contact ──────── (*) LedgerEntry
+  │         │
+  │         └─── linked_user_id → User (optional)
+  │
+  ├─── (*) FriendGroup (as creator)
+  │         │
+  │         ├─── (*) FriendGroupMember
+  │         │         ├─── user_id → User (XOR)
+  │         │         └─── contact_id → Contact (XOR)
+  │         │
+  │         └─── (*) GroupExpense
+  │                   ├─── paid_by → FriendGroupMember
+  │                   └─── (*) ExpenseSplit
+  │                             └─── member → FriendGroupMember
+  │
+  └─── LedgerEntry.group_expense_id → GroupExpense (optional)
 ```
 
 ### Repository Pattern

@@ -10,5 +10,4 @@ CREATE TABLE users (
     updated_at      TIMESTAMP    NOT NULL DEFAULT NOW()
 );
 
--- Index for login lookups
 CREATE INDEX idx_users_email ON users(email);
