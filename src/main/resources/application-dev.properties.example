@@ -1,0 +1,36 @@
+# =============================================
+# SkyWallet — Development Profile
+# =============================================
+# H2 in-memory database (no PostgreSQL required)
+spring.datasource.url=jdbc:h2:mem:skywallet_dev;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+spring.datasource.driver-class-name=org.h2.Driver
+spring.datasource.username=sa
+spring.datasource.password=
+
+# H2 Console (http://localhost:8080/h2-console)
+spring.h2.console.enabled=true
+spring.h2.console.path=/h2-console
+
+# JPA / Hibernate — auto-create schema from entities
+spring.jpa.database-platform=org.hibernate.dialect.H2Dialect
+spring.jpa.hibernate.ddl-auto=create-drop
+spring.jpa.show-sql=true
+spring.jpa.properties.hibernate.format_sql=true
+
+# Flyway — disabled in dev (ddl-auto handles schema)
+spring.flyway.enabled=false
+
+# Logging — verbose for development
+logging.level.root=INFO
+logging.level.com.nerfex.skywallet=DEBUG
+logging.level.org.springframework.web=DEBUG
+logging.level.org.hibernate.SQL=DEBUG
+logging.level.org.hibernate.orm.jdbc.bind=TRACE
+
+# Server
+server.port=8080
+server.error.include-stacktrace=on_param
+
+# Actuator — expose all endpoints for dev
+management.endpoints.web.exposure.include=*
+management.endpoint.health.show-details=always

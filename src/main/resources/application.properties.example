@@ -1,0 +1,20 @@
+# =============================================
+# SkyWallet — Shared Configuration
+# =============================================
+spring.application.name=SkyWallet
+
+# Default active profile (override with -Dspring.profiles.active=prod)
+spring.profiles.active=dev
+
+# JPA Common
+spring.jpa.open-in-view=false
+
+# Server
+server.error.include-message=always
+server.error.include-binding-errors=always
+
+# ── JWT Configuration ──
+# Generate a secure 256-bit base64 key for production
+skywallet.jwt.secret=${JWT_SECRET:CHANGE_ME_GENERATE_A_SECURE_256_BIT_KEY}
+skywallet.jwt.expiration-ms=3600000
+skywallet.jwt.refresh-expiration-ms=2592000000
