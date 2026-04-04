@@ -2,14 +2,16 @@ package com.nerfex.skywallet.security;
 
 import com.nerfex.skywallet.model.User;
 import com.nerfex.skywallet.repository.UserRepository;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.jspecify.annotations.NonNull;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
-
+/**
+ * Bridges JPA User entity with Spring Security's UserDetails contract.
+ * Returns {@link UserPrincipal} instances for authentication flows.
+ */
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
 
@@ -20,27 +22,17 @@ public class CustomUserDetailsService implements UserDetailsService {
     }
 
     /**
-     * Loads user by email OR username (used by Spring Security auth manager).
+     * Used by Spring Security's AuthenticationManager during login.
+     * Identifier can be email or username.
      */
     @Override
-    public UserDetails loadUserByUsername(String identifier) throws UsernameNotFoundException {
+    @NonNull
+    public UserDetails loadUserByUsername(@NonNull String identifier) throws UsernameNotFoundException {
         User user = userRepository.findByEmailOrUsername(identifier, identifier)
                 .orElseThrow(() -> new UsernameNotFoundException(
                         "User not found with email or username: " + identifier));
 
-        return new org.springframework.security.core.userdetails.User(
-                user.getEmail(),
-                user.getPasswordHash(),
-                List.of(new SimpleGrantedAuthority("ROLE_USER"))
-        );
+        return UserPrincipal.from(user);
     }
 
-    /**
-     * Load full User entity (for internal service use).
-     */
-    public User loadUserEntity(String identifier) {
-        return userRepository.findByEmailOrUsername(identifier, identifier)
-                .orElseThrow(() -> new UsernameNotFoundException(
-                        "User not found: " + identifier));
-    }
 }

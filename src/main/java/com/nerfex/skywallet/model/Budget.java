@@ -32,13 +32,6 @@ public class Budget {
     @JoinColumn(name = "category_id")
     private Category category;
 
-    /**
-     * Optional account scope — budget applies to all partitions in this account.
-     */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "account_id")
-    private Account account;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "wallet_id")
     private Wallet wallet;
@@ -68,8 +61,6 @@ public class Budget {
 
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
-
-    // ── Lifecycle ──
 
     @PrePersist
     protected void onCreate() {

@@ -1,16 +1,18 @@
 package com.nerfex.skywallet.controller;
 
-import com.nerfex.skywallet.dto.*;
+import com.nerfex.skywallet.dto.auth.*;
+import com.nerfex.skywallet.dto.user.UserProfileResponse;
+import com.nerfex.skywallet.dto.user.UserRegistrationDTO;
+import com.nerfex.skywallet.security.CurrentUser;
+import com.nerfex.skywallet.security.UserPrincipal;
 import com.nerfex.skywallet.service.AuthService;
 import com.nerfex.skywallet.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 import java.util.Map;
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -117,11 +119,12 @@ public class AuthController {
      * GET /api/v1/auth/me
      * Returns lightweight user profile — name, username, email, phone, total balance.
      * Requires authentication (Bearer token).
+     *
+     * <p>Uses @CurrentUser to resolve the authenticated UserPrincipal — no manual casting.</p>
      */
     @GetMapping("/me")
-    public ResponseEntity<Map<String, Object>> me(Authentication authentication) {
-        UUID userId = (UUID) authentication.getPrincipal();
-        UserProfileResponse profile = authService.getCurrentUserProfile(userId);
+    public ResponseEntity<Map<String, Object>> me(@CurrentUser UserPrincipal user) {
+        UserProfileResponse profile = authService.getCurrentUserProfile(user.getId());
 
         return ResponseEntity.ok(Map.of(
                 "success", true,

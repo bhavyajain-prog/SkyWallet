@@ -1,4 +1,4 @@
-package com.nerfex.skywallet.dto;
+package com.nerfex.skywallet.dto.user;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

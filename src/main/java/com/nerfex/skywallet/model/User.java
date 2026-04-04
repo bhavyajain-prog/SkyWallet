@@ -1,16 +1,15 @@
 package com.nerfex.skywallet.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.nerfex.skywallet.model.enums.UserRole;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 
 @Entity
 @Table(name = "users")
@@ -60,6 +59,13 @@ public class User {
     @Column(name = "reset_token_expiry")
     @JsonIgnore
     private LocalDateTime resetTokenExpiry;
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"))
+    @Column(name = "role")
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    private Set<UserRole> roles = new HashSet<>(Set.of(UserRole.USER));
 
     // ── Relationships ──
 

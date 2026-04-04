@@ -5,8 +5,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
@@ -17,6 +17,13 @@ import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * Extracts and validates JWT from the Authorization header on every request.
+ * Sets the SecurityContext with a {@link UserPrincipal} built from JWT claims.
+ *
+ * <p>Roles are trusted from the JWT — no DB call per request.
+ * If roles change, the user must re-login to get a fresh token.</p>
+ */
 @Component
 @Slf4j
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -28,9 +35,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request,
-                                    HttpServletResponse response,
-                                    FilterChain filterChain) throws ServletException, IOException {
+    protected void doFilterInternal(@NonNull HttpServletRequest request,
+                                    @NonNull HttpServletResponse response,
+                                    @NonNull FilterChain filterChain) throws ServletException, IOException {
 
         String token = extractTokenFromHeader(request);
 
@@ -41,19 +48,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if ("access".equals(tokenType)) {
                 UUID userId = jwtTokenProvider.getUserIdFromToken(token);
                 String email = jwtTokenProvider.getEmailFromToken(token);
+                List<String> roles = jwtTokenProvider.getRolesFromToken(token);
+
+                // Build principal from JWT claims — no DB call
+                UserPrincipal principal = UserPrincipal.fromJwt(userId, email, roles);
 
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(
-                                userId,       // principal = userId
-                                email,        // credentials = email
-                                List.of(new SimpleGrantedAuthority("ROLE_USER"))
+                                principal,          // principal = UserPrincipal
+                                null,               // credentials cleared post-auth
+                                principal.getAuthorities()
                         );
 
                 authentication.setDetails(
                         new WebAuthenticationDetailsSource().buildDetails(request));
 
                 SecurityContextHolder.getContext().setAuthentication(authentication);
-                log.debug("Authenticated user {} via JWT", userId);
+                log.debug("Authenticated user {} with roles {} via JWT", userId, roles);
             }
         }
 

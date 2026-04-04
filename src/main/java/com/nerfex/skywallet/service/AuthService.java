@@ -1,13 +1,14 @@
 package com.nerfex.skywallet.service;
 
-import com.nerfex.skywallet.dto.*;
+import com.nerfex.skywallet.dto.auth.*;
+import com.nerfex.skywallet.dto.user.UserProfileResponse;
 import com.nerfex.skywallet.exception.ResourceNotFoundException;
 import com.nerfex.skywallet.model.User;
+import com.nerfex.skywallet.model.enums.UserRole;
 import com.nerfex.skywallet.repository.UserRepository;
 import com.nerfex.skywallet.repository.WalletRepository;
 import com.nerfex.skywallet.security.JwtTokenProvider;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -28,20 +30,17 @@ public class AuthService {
     private final WalletRepository walletRepository;
     private final JwtTokenProvider jwtTokenProvider;
     private final PasswordEncoder passwordEncoder;
-    private final long accessExpirationMs;
 
     public AuthService(AuthenticationManager authenticationManager,
                        UserRepository userRepository,
                        WalletRepository walletRepository,
                        JwtTokenProvider jwtTokenProvider,
-                       PasswordEncoder passwordEncoder,
-                       @Value("${skywallet.jwt.expiration-ms}") long accessExpirationMs) {
+                       PasswordEncoder passwordEncoder) {
         this.authenticationManager = authenticationManager;
         this.userRepository = userRepository;
         this.walletRepository = walletRepository;
         this.jwtTokenProvider = jwtTokenProvider;
         this.passwordEncoder = passwordEncoder;
-        this.accessExpirationMs = accessExpirationMs;
     }
 
     /**
@@ -163,14 +162,21 @@ public class AuthService {
     // ── Internal Helpers ──
 
     private AuthResponse buildAuthResponse(User user) {
-        String accessToken = jwtTokenProvider.generateAccessToken(user.getId(), user.getEmail());
-        String refreshToken = jwtTokenProvider.generateRefreshToken(user.getId(), user.getEmail());
+        // Collect role names for the JWT claim
+        var roleNames = user.getRoles().stream()
+                .map(UserRole::name)
+                .collect(Collectors.toList());
+
+        String accessToken = jwtTokenProvider.generateAccessToken(
+                user.getId(), user.getEmail(), roleNames);
+        String refreshToken = jwtTokenProvider.generateRefreshToken(
+                user.getId(), user.getEmail());
 
         return AuthResponse.builder()
                 .accessToken(accessToken)
                 .refreshToken(refreshToken)
                 .tokenType("Bearer")
-                .expiresIn(accessExpirationMs / 1000) // seconds
+                .expiresIn(jwtTokenProvider.getAccessExpirationMs() / 1000) // seconds
                 .build();
     }
 }

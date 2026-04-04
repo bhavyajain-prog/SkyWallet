@@ -37,7 +37,7 @@ public class Account {
 
     @Column(nullable = false, length = 3)
     @Builder.Default
-    private String currency = "USD";
+    private String currency = "INR";
 
     @Column(length = 50)
     private String icon;
@@ -55,13 +55,9 @@ public class Account {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    // ── Relationships ──
-
     @OneToMany(mappedBy = "account", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<Wallet> wallets = new ArrayList<>();
-
-    // ── Lifecycle ──
 
     @PrePersist
     protected void onCreate() {

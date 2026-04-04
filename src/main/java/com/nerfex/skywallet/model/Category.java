@@ -59,13 +59,9 @@ public class Category {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    // ── Relationships ──
-
     @OneToMany(mappedBy = "category")
     @Builder.Default
     private List<Transaction> transactions = new ArrayList<>();
-
-    // ── Lifecycle ──
 
     @PrePersist
     protected void onCreate() {

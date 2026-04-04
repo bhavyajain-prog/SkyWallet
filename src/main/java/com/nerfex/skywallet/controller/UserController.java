@@ -1,11 +1,10 @@
 package com.nerfex.skywallet.controller;
 
-import com.nerfex.skywallet.dto.UserRegistrationDTO;
 import com.nerfex.skywallet.model.User;
+import com.nerfex.skywallet.security.CurrentUser;
+import com.nerfex.skywallet.security.UserPrincipal;
 import com.nerfex.skywallet.service.UserService;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,6 +12,12 @@ import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * User management endpoints.
+ *
+ * <p>All endpoints require authentication (enforced by SecurityConfig's
+ * {@code anyRequest().authenticated()} rule).</p>
+ */
 @RestController
 @RequestMapping("/api/v1/users")
 @RequiredArgsConstructor
@@ -20,24 +25,28 @@ public class UserController {
 
     private final UserService userService;
 
+    /**
+     * GET /api/v1/users/{id}
+     * Retrieve a user by ID. Uses @CurrentUser for audit/authorization context.
+     */
     @GetMapping("/{id}")
-    public ResponseEntity<Map<String, Object>> findById(@PathVariable UUID id) {
+    public ResponseEntity<Map<String, Object>> findById(
+            @CurrentUser UserPrincipal currentUser,
+            @PathVariable UUID id) {
         User user = userService.findById(id);
         return ResponseEntity.ok(wrapSuccess(user, "User retrieved successfully"));
     }
 
+    /**
+     * GET /api/v1/users/search?email=...
+     * Search for a user by email.
+     */
     @GetMapping("/search")
-    public ResponseEntity<Map<String, Object>> searchUser(@RequestParam String email) {
+    public ResponseEntity<Map<String, Object>> searchUser(
+            @CurrentUser UserPrincipal currentUser,
+            @RequestParam String email) {
         User user = userService.findByEmail(email);
         return ResponseEntity.ok(wrapSuccess(user, "User found"));
-    }
-
-    @PostMapping("/register")
-    public ResponseEntity<Map<String, Object>> register(@Valid @RequestBody UserRegistrationDTO dto) {
-        User registeredUser = userService.registerUser(dto);
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(wrapSuccess(registeredUser, "User registered successfully"));
     }
 
     // ── Helper ──

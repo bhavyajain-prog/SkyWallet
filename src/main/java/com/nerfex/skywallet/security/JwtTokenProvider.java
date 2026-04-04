@@ -2,20 +2,21 @@ package com.nerfex.skywallet.security;
 
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
-import java.util.Base64;
-import java.util.Date;
-import java.util.UUID;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Component
 @Slf4j
 public class JwtTokenProvider {
 
     private final SecretKey signingKey;
+    @Getter
     private final long accessExpirationMs;
     private final long refreshExpirationMs;
 
@@ -28,41 +29,66 @@ public class JwtTokenProvider {
         this.refreshExpirationMs = refreshExpirationMs;
     }
 
-    public String generateAccessToken(UUID userId, String email) {
-        return buildToken(userId, email, accessExpirationMs, "access");
+    /**
+     * Generate an access token with roles embedded.
+     */
+    public String generateAccessToken(UUID userId, String email, Collection<String> roles) {
+        return buildToken(userId, email, roles, accessExpirationMs, "access");
     }
 
+    /**
+     * Generate a refresh token (roles not needed — re-read on refresh).
+     */
     public String generateRefreshToken(UUID userId, String email) {
-        return buildToken(userId, email, refreshExpirationMs, "refresh");
+        return buildToken(userId, email, Collections.emptyList(), refreshExpirationMs, "refresh");
     }
 
-    private String buildToken(UUID userId, String email, long expirationMs, String tokenType) {
+    private String buildToken(UUID userId, String email, Collection<String> roles,
+                              long expirationMs, String tokenType) {
         Date now = new Date();
         Date expiry = new Date(now.getTime() + expirationMs);
 
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .subject(userId.toString())
                 .claim("email", email)
                 .claim("type", tokenType)
                 .issuedAt(now)
                 .expiration(expiry)
-                .signWith(signingKey)
-                .compact();
+                .signWith(signingKey);
+
+        if (roles != null && !roles.isEmpty()) {
+            builder.claim("roles", String.join(",", roles));
+        }
+
+        return builder.compact();
     }
 
+    // ── Token Parsing ──
+
     public UUID getUserIdFromToken(String token) {
-        Claims claims = parseToken(token);
-        return UUID.fromString(claims.getSubject());
+        return UUID.fromString(parseToken(token).getSubject());
     }
 
     public String getEmailFromToken(String token) {
-        Claims claims = parseToken(token);
-        return claims.get("email", String.class);
+        return parseToken(token).get("email", String.class);
     }
 
     public String getTokenType(String token) {
-        Claims claims = parseToken(token);
-        return claims.get("type", String.class);
+        return parseToken(token).get("type", String.class);
+    }
+
+    /**
+     * Extract roles from the JWT. Returns empty list if no roles claim present.
+     */
+    public List<String> getRolesFromToken(String token) {
+        String rolesStr = parseToken(token).get("roles", String.class);
+        if (rolesStr == null || rolesStr.isBlank()) {
+            return List.of("USER"); // fallback default
+        }
+        return Arrays.stream(rolesStr.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.toList());
     }
 
     public boolean validateToken(String token) {

@@ -1,6 +1,6 @@
 package com.nerfex.skywallet.service;
 
-import com.nerfex.skywallet.dto.UserRegistrationDTO;
+import com.nerfex.skywallet.dto.user.UserRegistrationDTO;
 import com.nerfex.skywallet.exception.ResourceNotFoundException;
 import com.nerfex.skywallet.model.Account;
 import com.nerfex.skywallet.model.User;
